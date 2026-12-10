@@ -93,21 +93,27 @@ html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden
 #foot{position:absolute;left:0;top:554px;width:100%;height:130px;
   padding-bottom:71px;box-sizing:border-box;
   background:rgba(2,6,12,.55);
-  transition:opacity .25s linear;
-  display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;
-  -webkit-justify-content:center;justify-content:center}
-/* 分割线从顶部移到媒体文字下面（内容区高 69） */
+  transition:opacity .25s linear}
+/* 分割线从顶部移到媒体文字下面（内容区高 59） */
 #foot::after{position:absolute;left:0;top:55px;width:100%;height:1.5px;
   background:rgba(34,211,238,.16);content:''}
-#foot .mp{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;
+/* 三个元素各自绝对定位：歌词全屏居中，歌名左对齐，互不推挤 */
+#foot .mp{position:absolute;left:48px;top:11px;
+  display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;
   -webkit-justify-content:center;justify-content:center;
-  width:36px;height:36px;margin-right:16px;color:#e6fbff;
+  width:36px;height:36px;color:#e6fbff;
   transition:opacity .25s linear}
 #foot .mp svg{width:36px;height:36px;display:block}
-#foot .mt{font-size:33px;font-weight:700;letter-spacing:0;color:#e6fbff;
+/* 歌名：降为次要信息，长歌名省略，不抢歌词位置 */
+#foot .mt{position:absolute;left:104px;top:0;height:59px;line-height:59px;
+  font-size:24px;font-weight:500;letter-spacing:0;color:rgba(230,251,255,.55);
   transition:opacity .25s linear;
-  max-width:920px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#foot .ma{font-size:26px;color:#e6fbff;margin-left:21px;white-space:nowrap}
+  max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 歌词：主角，全屏居中。每句长度不同但中心点不动，换行不位移 */
+#foot .ma{position:absolute;left:0;right:0;top:0;height:59px;line-height:59px;
+  text-align:center;font-size:32px;font-weight:500;color:#e6fbff;
+  text-shadow:0 0 12px rgba(34,211,238,.35);
+  overflow:hidden;white-space:nowrap}
 
 /* ---- 海拔 / 室外温度：图标 + 数值，无标签 ---- */
 .mini{position:absolute;width:180px;height:64px;border-radius:12px;
@@ -421,14 +427,50 @@ html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden
     inEl.textContent = (d.IACINCARTEM == null || isNaN(d.IACINCARTEM))
       ? '--' : Math.round(d.IACINCARTEM) + ' °C';
 
-    /* 多媒体：标题居中，艺术家跟在后面，播放中音符亮、暂停变暗 */
+    /* 多媒体：标题 + 歌词（没歌词时退回歌手），播放中音符亮、暂停变暗 */
     mTitle.textContent = d.mediaTitle || '--';
-    mArtist.textContent = d.mediaArtist || '';
+    if (!lyricT || !lyricT.length) {
+      mArtist.textContent = d.mediaArtist || '';
+    }
     /* 暂停时整条媒体都暗下去，不只是图标；原来的 0.35/0.55 只压图标，两边不搭 */
     if (d.mediaPlaying !== undefined) {
       footEl.style.opacity = d.mediaPlaying ? 1 : 0.55;
     }
+
+    /* 歌词：换歌时后端推一次全量时间轴，这里按播放进度本地寻行 */
+    updateLyric(d.mediaPos);
   };
+
+  /* 歌词时间轴与文本，换歌时由 window.onLyric 整体替换 */
+  var lyricT = [], lyricL = [], lyricIdx = -1;
+
+  window.onLyric = function (d) {
+    lyricT = (d && d.t) || [];
+    lyricL = (d && d.l) || [];
+    lyricIdx = -1;                 /* 强制下一帧重算 */
+    if (!lyricT.length) {
+      mArtist.textContent = '';
+    }
+  };
+
+  /* 二分找最后一个 t <= pos 的行，只在该换行时碰 DOM */
+  function updateLyric(pos) {
+    if (!lyricT.length || pos == null || pos < 0) {
+      return;
+    }
+    var lo = 0, hi = lyricT.length - 1, idx = -1;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      if (lyricT[mid] <= pos) { idx = mid; lo = mid + 1; }
+      else { hi = mid - 1; }
+    }
+    if (idx < 0) { idx = 0; }
+    if (idx === lyricIdx) {
+      return;
+    }
+    lyricIdx = idx;
+    mArtist.textContent = lyricL[idx] || '';
+  }
 })();
 </script>
 </body></html>

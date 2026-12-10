@@ -39,6 +39,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebViewClient;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -330,6 +331,18 @@ public class DashService extends Service {
         }
         // 媒体中心 bind 放在这里发起，不依赖无障碍/通知监听是否连上
         MediaCenterReader.init(this);
+        /* 歌词回调在 binder 线程，切回主线程再推 JS */
+        MediaCenterReader.onLyricReady = new Runnable() {
+            @Override
+            public void run() {
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        pushLyric();
+                    }
+                });
+            }
+        };
         // 无障碍事件到达时直接触发一次检查，不再靠定时轮询
         TopWatcher.onChange = new Runnable() {
             @Override
@@ -868,6 +881,43 @@ public class DashService extends Service {
             return null;
         } finally {
             pumping = false;
+        }
+    }
+
+    /**
+     * 歌词单独一条通道：只在换歌时推一次。
+     * 不塞进每秒那份全量 JSON —— 一首歌 100+ 行，体积差两个数量级，且没有每帧更新的理由。
+     */
+    private void pushLyric() {
+        List<String> lines = MediaCenterReader.lyrics;
+        List<Long> times = MediaCenterReader.lyricTimes;
+        if (lines == null || lines.isEmpty() || times == null
+                || times.size() != lines.size()) {
+            return;
+        }
+        JSONArray ta = new JSONArray();
+        JSONArray la = new JSONArray();
+        for (int i = 0; i < lines.size(); i++) {
+            ta.put(times.get(i));
+            la.put(lines.get(i));
+        }
+        JSONObject o = new JSONObject();
+        try {
+            o.put("t", ta);
+            o.put("l", la);
+        } catch (Throwable ignore) {
+            return;
+        }
+        String js = "window.onLyric&&window.onLyric(" + o.toString() + ")";
+        for (ScreenCtx c : screens) {
+            if (c.web == null) {
+                continue;
+            }
+            try {
+                c.web.evaluateJavascript(js, null);
+            } catch (Throwable t) {
+                Log.e(TAG, "pushLyric fail display=" + c.cfg.display + ": " + t);
+            }
         }
     }
 

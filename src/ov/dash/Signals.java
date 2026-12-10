@@ -318,6 +318,8 @@ final class Signals {
                 }
             }
             o.put("mediaPlaying", st);
+            /* 播放进度（毫秒），歌词行高亮用 */
+            o.put("mediaPos", MediaCenterReader.progress);
         } catch (Throwable ignore) {
             // JSON 构造失败不影响其他字段
         }
