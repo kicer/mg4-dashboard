@@ -108,7 +108,7 @@ var PET_CUSTOM = new Image();                       /* Download 目录自定义�
 var PET_CUSTOM_OK = false;
 PET_CUSTOM.onload = function () { PET_CUSTOM_OK = true; };
 PET_CUSTOM.onerror = function () { PET_CUSTOM_OK = false; };
-PET_CUSTOM.src = "file:///sdcard/Download/ov.dash/pet.png";
+PET_CUSTOM.src = "file:///sdcard/Download/ov.dash/pet.png?v=" + Date.now();
 var mapScale = 0;             /* 轨迹图比例尺（像素/米） */
 var mapCx = 0, mapCy = 0;     /* 轨迹图中心（米，相对轨迹第一个点） */
 var dotX = null, dotY = null; /* 当前位置的屏幕坐标 */
