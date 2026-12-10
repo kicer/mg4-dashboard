@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="ov.dash"
-    android:versionCode="1700"
-    android:versionName="1.7.0">
+    android:versionCode="1701"
+    android:versionName="1.7.1">
 
     <uses-permission android:name="zone.permission.vehicle.DEVICE_GET" />
     <uses-permission android:name="zone.permission.vehicle.BODY_GET" />
     <!-- 无线充电面板开关的写权限，protectionLevel=dangerous，可 pm grant -->
     <uses-permission android:name="zone.permission.wirelesscharge.SET" />
+    <!-- DataManager 读写账号级配置，protectionLevel=normal，声明即可 -->
+    <uses-permission android:name="zone.permission.datamanager.DATAMANAGER_CONTROL" />
+    <!-- 方向盘自定义键事件监听，protectionLevel=normal -->
+    <uses-permission android:name="zone.permission.inputext.INPUTEXT_KEY" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -22,6 +26,12 @@
         android:label="悬浮仪表盘"
         android:usesCleartextTraffic="true"
         android:debuggable="true">
+        <!-- 车机 middleframework（DataManager 等 com.zone.api.* 类），
+             /vendor/etc/permissions/zone_middleframeworksdk.xml 里注册的名字就是 com.zone.api.log；
+             required=false，库没加载上也不影响启动，反射时自然抛异常 -->
+        <uses-library
+            android:name="com.zone.api.log"
+            android:required="false" />
         <activity
             android:name=".Main"
             android:launchMode="singleTask"

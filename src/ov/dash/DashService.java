@@ -331,6 +331,22 @@ public class DashService extends Service {
         }
         // 媒体中心 bind 放在这里发起，不依赖无障碍/通知监听是否连上
         MediaCenterReader.init(this);
+        // 提前把 DataManager 连上，设置页打开时就能直接读值
+        HttpFeed.dmWarmUp();
+        // 方向盘自定义键监听
+        SteerKey.init(this);
+        /* 按键回调在 binder 线程，切主线程再推 JS */
+        SteerKey.onKey = new SteerKey.KeyCb() {
+            @Override
+            public void onKey(final int keyCode, final int flag, final boolean down) {
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        pushSteerKey(keyCode, flag, down);
+                    }
+                });
+            }
+        };
         /* 歌词回调在 binder 线程，切回主线程再推 JS */
         MediaCenterReader.onLyricReady = new Runnable() {
             @Override
@@ -881,6 +897,22 @@ public class DashService extends Service {
             return null;
         } finally {
             pumping = false;
+        }
+    }
+
+    /** 方向盘按键：推给各屏，页面自己决定怎么显示 */
+    private void pushSteerKey(int code, int flag, boolean down) {
+        String js = "window.onSteerKey&&window.onSteerKey(" + code + "," + flag + ","
+                + (down ? "true" : "false") + ")";
+        for (ScreenCtx c : screens) {
+            if (c.web == null) {
+                continue;
+            }
+            try {
+                c.web.evaluateJavascript(js, null);
+            } catch (Throwable t) {
+                Log.e(TAG, "pushSteerKey fail display=" + c.cfg.display + ": " + t);
+            }
         }
     }
 

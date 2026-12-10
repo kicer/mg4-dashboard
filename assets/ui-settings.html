@@ -338,19 +338,35 @@
     <div class="pane" id="pane-config">
       <div id="screens"></div>
 
-      <div class="box">
-        <div class="box-h"><div class="box-t">交互</div></div>
-        <div class="row">
-          <div class="k">采样周期</div>
-          <div class="v"><span class="seg" id="refresh"></span></div>
+      <div class="grid2">
+        <div class="box">
+          <div class="box-h"><div class="box-t">交互</div></div>
+          <div class="row">
+            <div class="k">采样周期</div>
+            <div class="v"><span class="seg" id="refresh"></span></div>
+          </div>
+          <div class="row">
+            <div class="k">触摸支持</div>
+            <div class="v inline"><span id="overlay-click"></span><span class="rnote">开启后支持触摸，事件交悬浮窗处理</span></div>
+          </div>
+          <div class="row">
+            <div class="k">媒体卡片置顶</div>
+            <div class="v inline"><span id="mc-reset"></span><span class="rnote">启动时重启媒体服务，让媒体卡片保持在最上层</span></div>
+          </div>
         </div>
-        <div class="row">
-          <div class="k">触摸支持</div>
-          <div class="v inline"><span id="overlay-click"></span><span class="rnote">开启后支持触摸，事件交悬浮窗处理</span></div>
-        </div>
-        <div class="row">
-          <div class="k">媒体卡片置顶</div>
-          <div class="v inline"><span id="mc-reset"></span><span class="rnote">启动时重启媒体服务，让媒体卡片保持在最上层</span></div>
+
+        <div class="box">
+          <div class="box-h">
+            <div class="box-t">方向盘自定义键<span class="tag">禁用系统功能，只触发悬浮窗；重启后生效</span></div>
+          </div>
+          <div class="row">
+            <div class="k">左键 ★</div>
+            <div class="v inline"><span id="sk-left"></span><span class="rnote" id="sk-left-note">—</span></div>
+          </div>
+          <div class="row">
+            <div class="k">右键 ★</div>
+            <div class="v inline"><span id="sk-right"></span><span class="rnote" id="sk-right-note">—</span></div>
+          </div>
         </div>
       </div>
 
@@ -1513,6 +1529,38 @@ document.getElementById('btn-import').onclick = function () {
 document.getElementById('close').addEventListener('click', function () {
   try { dash.close(); } catch (e) {}
 });
+
+/* 方向盘按键：开关 ON = 当前值 ^ 0x80（非法值，按键失效），OFF = 再 ^ 0x80 恢复原值。
+   用异或而不是写死 100/0：关掉时能准确回到用户原来在设置里选的功能。 */
+(function () {
+  var LEFT = 'Account_Input_CustomKeySetting';
+  var RIGHT = 'Account_Input_CustomKeySetting_2';
+  function bind(boxId, key, noteId) {
+    var box = document.getElementById(boxId);
+    var note = document.getElementById(noteId);
+    if (!box || !note) return;
+    var s = (window.dash && dash.dmGet) ? dash.dmGet(key) : '';
+    var cur = parseInt(s, 10);
+    if (isNaN(cur)) cur = 0;
+    var on = cur >= 0x80;
+    box.innerHTML = '';
+    box.appendChild(mkSwitch(on, function (v) {
+      if (!window.dash || !dash.dmSet) {
+        note.textContent = '当前版本不支持';
+        return;
+      }
+      var target = cur ^ 0x80;
+      var r = dash.dmSet(key, target);
+      cur = target;
+      /* Java 只回成功/失败，提示语按开关方向给，后面带上实际写入的值 */
+      var bad = !r || r.indexOf('失败') >= 0 || r.indexOf('未连接') >= 0;
+      note.textContent = bad ? r : (v ? '已禁用' : ('使用系统配置 ' + cur));
+    }));
+    note.textContent = s === '' ? '读不到' : (on ? '已禁用' : ('使用系统配置 ' + cur));
+  }
+  bind('sk-left', LEFT, 'sk-left-note');
+  bind('sk-right', RIGHT, 'sk-right-note');
+})();
 
 load();
 </script>

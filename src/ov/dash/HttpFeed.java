@@ -727,6 +727,71 @@ final class HttpFeed {
         return off < len ? null : body;
     }
 
+    /** 提前触发 DataManager 连接：服务启动就调一次，设置页打开时就不用等 */
+    static void dmWarmUp() {
+        try {
+            Class<?> c = Class.forName("com.zone.api.datamanager.DataManager");
+            c.getMethod("init").invoke(null);
+            Log.e(TAG, "dm warmUp connected=" + c.getMethod("getServiceConnectState").invoke(null));
+        } catch (Throwable t) {
+            Log.e(TAG, "dm warmUp fail: " + t);
+        }
+    }
+
+    /**
+     * 给设置页用的：把自定义键的映射写成指定值（页面传 值^0x80 让按键失效）。
+     * 注意 DataManager 只是磁盘，midware 只在启动时读，所以写完要重启才生效。
+     */
+    static String dmSetValue(String key, int value) {
+        try {
+            Class<?> c = Class.forName("com.zone.api.datamanager.DataManager");
+            c.getMethod("init").invoke(null);
+            boolean conn = (Boolean) c.getMethod("getServiceConnectState").invoke(null);
+            if (!conn) {
+                return "DataManager 未连接，稍后再试";
+            }
+            Object r = c.getMethod("setInt", String.class, int.class).invoke(null, key, value);
+            boolean ok = Boolean.TRUE.equals(r);
+            Log.e(TAG, "dmSetValue " + key + "=" + value + " -> " + ok);
+            return ok ? "已写入 " + value + "，重启后生效" : "写入失败";
+        } catch (Throwable t) {
+            Log.e(TAG, "dmSetValue fail: " + t);
+            return "失败: " + t;
+        }
+    }
+
+    /** 读 DataManager 的 int 值，读不到返回 null */
+    static String dmGetValue(String key) {
+        try {
+            Class<?> c = Class.forName("com.zone.api.datamanager.DataManager");
+            c.getMethod("init").invoke(null);
+            boolean conn = (Boolean) c.getMethod("getServiceConnectState").invoke(null);
+            if (!conn) {
+                Log.e(TAG, "dmGetValue " + key + ": not connected");
+                return null;
+            }
+            Object t = c.getMethod("getInt", String.class).invoke(null, key);
+            /* 字段名不能硬取：dataValue / ret 在混淆后的类里位置不保证，
+               遍历一次拿名字最稳 */
+            String ret = null;
+            String val = null;
+            for (java.lang.reflect.Field f : t.getClass().getDeclaredFields()) {
+                f.setAccessible(true);
+                String n = f.getName();
+                if ("ret".equals(n)) {
+                    ret = String.valueOf(f.get(t));
+                } else if ("dataValue".equals(n)) {
+                    val = String.valueOf(f.get(t));
+                }
+            }
+            Log.e(TAG, "dmGetValue " + key + " ret=" + ret + " val=" + val);
+            return val;
+        } catch (Throwable t) {
+            Log.e(TAG, "dmGetValue fail " + key + ": " + t);
+            return null;
+        }
+    }
+
     private static void sendJson(Socket s, String body) throws IOException {
         send(s, 200, "application/json; charset=utf-8", body);
     }

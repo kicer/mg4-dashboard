@@ -662,6 +662,10 @@ function drawInfo() {
     ctx.textAlign = 'center';
     ctx.fillStyle = failed ? 'rgba(255,90,90,.95)' : 'rgba(0,255,168,.95)';
     ctx.fillText(label, W / 2, y + 29);
+  } else if (skText && Date.now() < skUntil) {
+    /* 方向盘按键调试：临时盖住温度，4 秒后自动恢复 */
+    ctx.fillStyle = 'rgba(0,255,168,.95)';
+    ctx.fillText(skText, W / 2, y + 29);
   } else {
     /* Math.round(-0.4) 会得到 -0，直接拼字符串会显示成 "-0°"，|| 0 转回 0 */
     drawSegs([['车内 ', 0], [(inTemp != null ? (Math.round(inTemp) || 0) + '°' : '--'), 1],
@@ -863,6 +867,26 @@ function loop(ts) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+
+/* 方向盘 ★ 键调试：按键时在底部信息栏中间临时盖住温度，4 秒后自动恢复。
+   Java 侧由 SteerKey 监听后经 pushSteerKey() 推过来。 */
+var skText = '';
+var skUntil = 0;
+var skDownAt = 0;
+window.onSteerKey = function (code, flag, down) {
+  /* 507 = 左 ★，523 = 右 ★，其他键码直接显示数字 */
+  var name = code === 507 ? '左★' : (code === 523 ? '右★' : ('键' + code));
+  if (down) {
+    skDownAt = Date.now();
+    skText = name + ' 按下';
+  } else {
+    var ms = skDownAt ? (Date.now() - skDownAt) : 0;
+    skDownAt = 0;
+    skText = name + ' 按住 ' + ms + 'ms';
+  }
+  skUntil = Date.now() + 4000;
+  settle = 60;   /* 触发重绘，否则画面静止时不会刷新 */
+};
 
 /* 快捷卡片：按钮文字和动作目标都来自 acts.js 的 REG，这里只负责布局和交互。
    data-from="1" 表示从 opt 的第 1 项开始（第 0 项是开关行，单独渲染）。 */

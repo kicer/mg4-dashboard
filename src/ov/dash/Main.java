@@ -56,6 +56,8 @@ public class Main extends Activity {
         ws.setDomStorageEnabled(true);
         web.addJavascriptInterface(new Bridge(), "dash");
         web.loadUrl("file:///android_asset/ui-settings.html");
+        /* 设置页要读方向盘按键的当前值，先把 DataManager 连上（服务已在跑时这句是空操作） */
+        HttpFeed.dmWarmUp();
         setContentView(web);
 
         askLocation();
@@ -127,6 +129,19 @@ public class Main extends Activity {
 
     /** JS 接口。被 WebView 的 JS 线程调用，同步 IO 都是小文件。 */
     private class Bridge {
+
+        /** 方向盘自定义键：写 DataManager（具体值由页面决定，异或 0x80 后的非法值） */
+        @JavascriptInterface
+        public String dmSet(String key, int value) {
+            return HttpFeed.dmSetValue(key, value);
+        }
+
+        /** 方向盘自定义键：读 DataManager 当前值，读不到返回空串 */
+        @JavascriptInterface
+        public String dmGet(String key) {
+            String v = HttpFeed.dmGetValue(key);
+            return v == null ? "" : v;
+        }
 
         /** 环境 + 当前配置。故意不含页面列表（扫 U 盘会很慢），那部分走 pages()。 */
         @JavascriptInterface
