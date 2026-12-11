@@ -449,7 +449,33 @@
             <div class="api-r"><code>/stats?days=</code><span>按日聚合统计</span></div>
             <div class="api-r"><code>/config</code><span>运行配置</span></div>
             <div class="api-r"><code>/db</code><span>下载行程数据库快照</span></div>
+            <div class="api-r"><code>/run</code><span>车机命令（POST，自动分发）</span></div>
+            <div class="api-r"><code>/carcmd</code><span>车机控制组件状态</span></div>
           </div>
+        </div>
+
+        <div class="box" style="grid-column:1/-1">
+          <div class="box-h"><div class="box-t">车机控制<span class="tag">CarCmd</span></div></div>
+          <div class="row">
+            <div class="k">状态</div>
+            <div class="v" id="cc-ver">检测中…</div>
+          </div>
+          <div class="row">
+            <div class="k">服务</div>
+            <div class="v" id="cc-run">—</div>
+          </div>
+          <div class="row">
+            <div class="k">接口</div>
+            <div class="v"><span class="url">127.0.0.1:8091 /run</span></div>
+          </div>
+          <div class="row">
+            <div class="k">操作</div>
+            <div class="v ver-v">
+              <button class="upd" id="btn-carcmd-install">下载安装</button>
+              <button class="mini" id="btn-carcmd-refresh">刷新</button>
+            </div>
+          </div>
+          <div class="hint">未安装时控制自动走无障碍回退，不影响基本功能。安装后走语义注入（更快更静默）。</div>
         </div>
       </div>
     </div>
@@ -568,6 +594,7 @@ function switchTab(name) {
     panes[j].className = on2 ? 'pane on' : 'pane';
   }
   if (name === 'trips') loadTrips();
+  if (name === 'http') refreshCarCmd();
   if (name === 'about') {
     renderAdb();
     /* 每次进来都重新查一遍，不复用上次的结果 */
@@ -1499,6 +1526,34 @@ document.getElementById('btn-update').onclick = function () {
 window.onUpdate = function (text, bad) {
   toast(text, bad);
   renderAdb();
+};
+
+/* 车机控制组件（CarCmd）状态与安装 */
+function refreshCarCmd() {
+  var v = document.getElementById('cc-ver');
+  var r = document.getElementById('cc-run');
+  if (!window.dash || !dash.carcmdStatus) { v.textContent = '预览环境不支持'; r.textContent = '—'; return; }
+  try {
+    var s = JSON.parse(dash.carcmdStatus());
+    v.textContent = s.installed ? ('已安装 v' + s.version) : '未安装（走回退）';
+    r.textContent = s.running ? '运行中' : (s.installed ? '未运行' : '—');
+    v.className = s.installed ? 'v' : 'v warn';
+  } catch (e) {
+    v.textContent = '检测失败'; r.textContent = '—';
+  }
+}
+
+document.getElementById('btn-carcmd-install').onclick = function () {
+  if (!window.dash || !dash.installCarCmd) { toast('预览环境不支持', true); return; }
+  toast('开始下载车机控制组件…');
+  dash.installCarCmd();
+};
+
+document.getElementById('btn-carcmd-refresh').onclick = refreshCarCmd;
+
+window.onCarCmdInstall = function (text, bad) {
+  toast(text, bad);
+  refreshCarCmd();
 };
 
 /* 备份：整个数据目录 → Download/ov.dash */

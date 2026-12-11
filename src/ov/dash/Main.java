@@ -400,6 +400,23 @@ public class Main extends Activity {
             });
         }
 
+        /** 下载安装车机控制组件（CarCmd，可选增强）。 */
+        @JavascriptInterface
+        public void installCarCmd() {
+            Updater.installCarCmd(Main.this, new Updater.Cb() {
+                @Override
+                public void on(String text, boolean bad) {
+                    jsCall2("onCarCmdInstall", text, bad);
+                }
+            });
+        }
+
+        /** 车机控制组件状态（JSON：installed/version/running）。 */
+        @JavascriptInterface
+        public String carcmdStatus() {
+            return ov.dash.HttpFeed.carcmdStatusJson(Main.this);
+        }
+
         /** 行程列表分页。 */
         @JavascriptInterface
         public String trips(int page, int size) {

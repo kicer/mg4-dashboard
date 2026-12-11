@@ -273,8 +273,10 @@ final class HttpFeed {
             } catch (Throwable t) {
                 send(s, 500, "text/plain; charset=utf-8", String.valueOf(t));
             }
+        } else if ("/carcmd".equals(path)) {
+            send(s, 200, "application/json; charset=utf-8", carcmdStatusJson(ctx));
         } else {
-            send(s, 404, "text/plain; charset=utf-8", "没有这个接口，可用：/json /health /install");
+            send(s, 404, "text/plain; charset=utf-8", "没有这个接口，可用：/json /health /carcmd /run /install");
         }
     }
 
@@ -994,6 +996,39 @@ final class HttpFeed {
                 // ignore
             }
             snap.delete();
+        }
+    }
+
+    /** CarCmd 状态：installed / version / running（running=8091 /ping 可达）。供设置页和 /carcmd 用。 */
+    static String carcmdStatusJson(Context ctx) {
+        boolean installed = false;
+        String ver = null;
+        try {
+            android.content.pm.PackageInfo pi = ctx.getPackageManager()
+                    .getPackageInfo("ov.carcmd", 0);
+            installed = true;
+            ver = pi.versionName;
+        } catch (Throwable ignore) {
+        }
+        boolean running = carcmdPing();
+        return "{\"installed\":" + installed
+                + ",\"version\":" + (ver == null ? "null" : "\"" + ver + "\"")
+                + ",\"running\":" + running + "}";
+    }
+
+    private static boolean carcmdPing() {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL("http://127.0.0.1:8091/ping")
+                    .openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(400);
+            conn.setReadTimeout(800);
+            return conn.getResponseCode() == 200;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            if (conn != null) try { conn.disconnect(); } catch (Throwable ignore) {}
         }
     }
 

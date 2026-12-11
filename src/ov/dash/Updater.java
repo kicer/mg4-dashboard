@@ -27,9 +27,12 @@ final class Updater {
 
     private static final String TAG = "OVDASH";
 
-    /** 发版只换附件、不改 tag，固定地址永远是最新包。 */
-    static final String URL_APK =
-            "https://git.foresh.com/kicer/mg4-dashboard/releases/download/v1.0.0/ovdash.apk";
+    /** 发版 tag 固定为 v2.x.x，附件替换即升级（ov.dash 与 carcmd 同仓库 release）。 */
+    static final String URL_BASE =
+            "https://git.foresh.com/kicer/mg4-dashboard/releases/download/v2.x.x/";
+    static final String URL_OVDASH = URL_BASE + "ovdash.apk";
+    static final String URL_CARCMD = URL_BASE + "carcmd.apk";
+    static final String PKG_CARCMD = "ov.carcmd";
 
     interface Cb {
         void on(String text, boolean bad);
@@ -54,7 +57,7 @@ final class Updater {
                     return;
                 }
                 File out = new File(ctx.getCacheDir(), "update.apk");
-                String err = download(URL_APK, out);
+                String err = download(URL_OVDASH, out);
                 if (err != null) {
                     say(cb, "下载失败：" + err, true);
                     return;
@@ -85,6 +88,53 @@ final class Updater {
                                 : DashService.config().installInstaller);
             }
         }, "ovdash-update").start();
+    }
+
+    /**
+     * 下载并安装 CarCmd（可选增强服务）。装的是别的包，不会杀 ov.dash 进程。
+     * expectVer 传 null → installFile 不写 PENDING（那是对账 ov.dash 自更新用的）。
+     */
+    static void installCarCmd(final Context ctx, final Cb cb) {
+        say(cb, "正在检查车机控制组件…", false);
+        new Thread(new Runnable() {
+            public void run() {
+                if (!online(ctx)) { say(cb, "无网络连接", true); return; }
+                if (!AdbShell.reachable() && !enableAdbTcp()) {
+                    say(cb, "adbd 没开无线调试", true);
+                    return;
+                }
+                File out = new File(ctx.getCacheDir(), "carcmd.apk");
+                String err = download(URL_CARCMD, out);
+                if (err != null) { say(cb, "下载失败：" + err, true); return; }
+                PackageInfo apk = ctx.getPackageManager()
+                        .getPackageArchiveInfo(out.getAbsolutePath(), 0);
+                if (apk == null) { say(cb, "APK 解析失败", true); return; }
+
+                int cur = -1;
+                try {
+                    cur = ctx.getPackageManager().getPackageInfo(PKG_CARCMD, 0).versionCode;
+                } catch (Throwable ignore) {
+                    // 没装
+                }
+                Log.e(TAG, "carcmd: remote=" + apk.versionCode + " (" + apk.versionName
+                        + ") local=" + cur);
+                if (cur >= apk.versionCode) {
+                    out.delete();
+                    say(cb, "车机控制已是最新 v" + apk.versionName, false);
+                    return;
+                }
+                say(cb, "正在安装车机控制 v" + apk.versionName + "…", false);
+                String res = installFile(ctx, out, null, true,
+                        DashService.config() == null ? null
+                                : DashService.config().installInstaller);
+                if (res != null && res.contains("Success")) {
+                    out.delete();
+                    say(cb, "安装成功 v" + apk.versionName, false);
+                } else {
+                    say(cb, "安装失败：" + (res == null ? "无输出" : res.trim()), true);
+                }
+            }
+        }, "carcmd-install").start();
     }
 
     /**
