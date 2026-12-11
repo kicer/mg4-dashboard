@@ -14,7 +14,10 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.URL;
+import java.net.HttpURLConnection;
 import java.net.URLDecoder;
+import java.net.URLEncoder;
 
 /**
  * 只读 HTTP 接口，给外部工具取数据用。
@@ -167,6 +170,9 @@ final class HttpFeed {
         } else if ("/json".equals(path)) {
             String body = pick(src.json(), query);
             send(s, 200, "application/json; charset=utf-8", body == null ? "{}" : body);
+        } else if ("/run".equals(path)) {
+            /* 车机命令：转发到 CarCmd 的 127.0.0.1:8091；carcmd 不在也不影响其他接口 */
+            send(s, 200, "application/json; charset=utf-8", forwardToCarCmd(query));
         } else if ("/trips".equals(path)) {
             TripStore ts = DashService.trips();
             int page = intParam(query, "page", 1);
@@ -1044,6 +1050,54 @@ final class HttpFeed {
             }
             snap.delete();
         }
+    }
+
+    /** 转发命令到 CarCmd（127.0.0.1:8091）。carcmd 不在/超时一律快速返回，绝不影响 8090 其他接口。 */
+    private static String forwardToCarCmd(String query) {
+        HttpURLConnection conn = null;
+        try {
+            // 只透传白名单参数，重新编码（param 已 URL 解码过）
+            StringBuilder qs = new StringBuilder();
+            String[] keys = {"cmd", "value", "hex", "service", "json", "timeout"};
+            boolean first = true;
+            for (String k : keys) {
+                String v = param(query, k);
+                if (v == null) continue;
+                qs.append(first ? "?" : "&").append(k).append('=')
+                        .append(URLEncoder.encode(v, "UTF-8"));
+                first = false;
+            }
+            // 有 hex/json 走 /cmd，否则走 /run
+            String path = (param(query, "hex") != null || param(query, "json") != null)
+                    ? "/cmd" : "/run";
+            URL url = new URL("http://127.0.0.1:8091" + path + qs.toString());
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(600);
+            conn.setReadTimeout(4000);
+            int code = conn.getResponseCode();
+            InputStream in = code < 400 ? conn.getInputStream() : conn.getErrorStream();
+            String body = readAll(in);
+            if (body == null || body.isEmpty()) {
+                return "{\"ok\":false,\"reason\":\"carcmd empty reply\",\"code\":" + code + "}";
+            }
+            return body;
+        } catch (Throwable t) {
+            Log.w(TAG, "forwardToCarCmd fail: " + t);
+            return "{\"ok\":false,\"reason\":\"carcmd offline\"}";
+        } finally {
+            if (conn != null) try { conn.disconnect(); } catch (Throwable ignore) {}
+        }
+    }
+
+    private static String readAll(InputStream in) throws IOException {
+        if (in == null) return null;
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        in.close();
+        return new String(bos.toByteArray(), "UTF-8");
     }
 
     private static String param(String query, String name) {
