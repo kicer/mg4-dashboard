@@ -90,10 +90,7 @@ final class Updater {
         }, "ovdash-update").start();
     }
 
-    /**
-     * 下载并安装 CarCmd（可选增强服务）。装的是别的包，不会杀 ov.dash 进程。
-     * expectVer 传 null → installFile 不写 PENDING（那是对账 ov.dash 自更新用的）。
-     */
+    /** 下载并安装 CarCmd；装别的包不杀本进程，expectVer 传 null 跳过自更新对账。 */
     static void installCarCmd(final Context ctx, final Cb cb) {
         say(cb, "正在检查车机控制组件…", false);
         new Thread(new Runnable() {

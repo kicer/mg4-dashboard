@@ -129,6 +129,13 @@
   .upd svg{width:16px;height:16px;margin-right:9px;fill:none;stroke:currentColor;
     stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .upd:active{background:rgba(0,184,212,.2)}
+  /* 车机控制：状态行右侧的下载图标按钮 */
+  .icon-btn{display:inline-flex;align-items:center;justify-content:center;
+    margin-left:14px;padding:8px;border-radius:9px;font-family:inherit;cursor:pointer;
+    border:1px solid rgba(0,184,212,.45);background:rgba(0,184,212,.09);color:#7fd6e8}
+  .icon-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;
+    stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .icon-btn:active{background:rgba(0,184,212,.2)}
   /* 行程记录卡片：左边设置项，右边数据备份 */
   .split{display:-webkit-flex;display:flex;-webkit-align-items:flex-start;align-items:flex-start}
   .split-l{-webkit-flex:1 1 auto;flex:1 1 auto;min-width:0;padding-right:44px}
@@ -458,7 +465,11 @@
           <div class="box-h"><div class="box-t">车机控制<span class="tag">CarCmd</span></div></div>
           <div class="row">
             <div class="k">状态</div>
-            <div class="v" id="cc-ver">检测中…</div>
+            <div class="v ver-v"><span id="cc-ver">检测中…</span>
+              <button class="icon-btn" id="btn-carcmd-install" title="下载安装">
+                <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/></svg>
+              </button>
+            </div>
           </div>
           <div class="row">
             <div class="k">服务</div>
@@ -468,14 +479,7 @@
             <div class="k">接口</div>
             <div class="v"><span class="url">127.0.0.1:8091 /run</span></div>
           </div>
-          <div class="row">
-            <div class="k">操作</div>
-            <div class="v ver-v">
-              <button class="upd" id="btn-carcmd-install">下载安装</button>
-              <button class="mini" id="btn-carcmd-refresh">刷新</button>
-            </div>
-          </div>
-          <div class="hint">未安装时控制自动走无障碍回退，不影响基本功能。安装后走语义注入（更快更静默）。</div>
+          <div class="hint">未安装时走无障碍回退，不影响基本功能；安装后走语义注入。</div>
         </div>
       </div>
     </div>
@@ -1548,8 +1552,6 @@ document.getElementById('btn-carcmd-install').onclick = function () {
   toast('开始下载车机控制组件…');
   dash.installCarCmd();
 };
-
-document.getElementById('btn-carcmd-refresh').onclick = refreshCarCmd;
 
 window.onCarCmdInstall = function (text, bad) {
   toast(text, bad);
