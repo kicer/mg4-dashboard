@@ -43,6 +43,7 @@ public class TopWatcher extends AccessibilityService {
     @Override
     public boolean onUnbind(android.content.Intent intent) {
         connected = false;
+        instance = null;   // 解绑后旧实例不可用，否则健康检查会误判「活着」
         Log.e(TAG, "a11y unbound");
         return super.onUnbind(intent);
     }

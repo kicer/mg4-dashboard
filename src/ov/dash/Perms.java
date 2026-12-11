@@ -80,7 +80,10 @@ final class Perms {
         boolean usage = allow(ctx, "GET_USAGE_STATS");
         boolean storage = allow(ctx, "MANAGE_EXTERNAL_STORAGE");
         boolean notify = has(ctx, "settings get secure enabled_notification_listeners", MEDIA_LISTENER);
-        boolean a11y = has(ctx, "settings get secure enabled_accessibility_services", A11Y_SERVICE);
+        boolean a11yOn = has(ctx, "settings get secure enabled_accessibility_services", A11Y_SERVICE);
+        /* 「设置里已启用」不等于「服务活着」：崩溃后设置项还在，但 instance 已失效。
+           两个都满足才算无障碍正常。 */
+        boolean a11yAlive = a11yOn && TopWatcher.connected;
         /* 无线充电面板开关走 AIDL 直写，这个权限是 dangerous 级，pm grant 就行。
            重装 APK 会清掉，所以放进自检里自愈。 */
         boolean wcp = has(ctx, "dumpsys package " + PKG,
@@ -103,9 +106,13 @@ final class Perms {
             run(ctx, "cmd notification allow_listener " + MEDIA_LISTENER);
             fixed.append("通知监听 ");
         }
-        if (!a11y) {
+        if (!a11yOn) {
             enableA11y(ctx);
             fixed.append("无障碍 ");
+        } else if (!a11yAlive) {
+            /* 已启用但服务实例没绑定（崩溃后残留）：toggle 一次触发系统重绑 */
+            rebindA11y(ctx);
+            fixed.append("无障碍重绑 ");
         }
         if (!wcp) {
             run(ctx, "pm grant " + PKG + " zone.permission.wirelesscharge.SET");
@@ -140,6 +147,25 @@ final class Perms {
         run(ctx, "settings put secure accessibility_enabled 1");
     }
 
+    /** 已启用但服务实例失效：先移除再启用，触发系统重新绑定（disable→enable toggle）。 */
+    private static void rebindA11y(Context ctx) {
+        Log.e(TAG, "perms: a11y 已启用但未绑定，toggle 重绑");
+        String cur = run(ctx, "settings get secure enabled_accessibility_services");
+        if (cur == null) return;
+        cur = cur.trim();
+        // 移除自己（保留车机自带服务等其它项）
+        String removed = cur.replace(A11Y_SERVICE, "").replace("::", ":")
+                .replaceAll("^:", "").replaceAll(":$", "");
+        if (removed.isEmpty() || "null".equals(removed)) {
+            run(ctx, "settings put secure enabled_accessibility_services ''");
+        } else {
+            run(ctx, "settings put secure enabled_accessibility_services " + removed);
+        }
+        try { Thread.sleep(800); } catch (Throwable ignore) {}
+        // 加回来
+        enableA11y(ctx);
+    }
+
     /**
      * 复查：返回仍缺的项。
      * 空串 = 全齐；null = 有命令读失败，状态未知（不能当成缺）。
@@ -158,7 +184,8 @@ final class Perms {
         if (!has(ctx, "settings get secure enabled_notification_listeners", MEDIA_LISTENER)) {
             b.append("通知监听 ");
         }
-        if (!has(ctx, "settings get secure enabled_accessibility_services", A11Y_SERVICE)) {
+        if (!has(ctx, "settings get secure enabled_accessibility_services", A11Y_SERVICE)
+                || !TopWatcher.connected) {
             b.append("无障碍 ");
         }
         return b.toString().trim();
