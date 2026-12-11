@@ -575,6 +575,8 @@ public class DashService extends Service {
         ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
         ws.setAllowFileAccess(true);
         ws.setAllowFileAccessFromFileURLs(true);
+        /* file:// 页面 fetch 到本机 8090（/run POST、/act GET 统一走 fetch）必须开 */
+        ws.setAllowUniversalAccessFromFileURLs(true);
         ws.setDomStorageEnabled(true);
         ws.setMediaPlaybackRequiresUserGesture(false);
         c.web.setWebViewClient(new WebViewClient() {

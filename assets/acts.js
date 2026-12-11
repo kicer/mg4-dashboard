@@ -1,7 +1,7 @@
 /* 车机快捷动作库
  *
  * 加新功能：在 REG 里加一项，页面上放个容器再 ACT.bar('key', '#容器')。
- * 执行走 /act 接口（img 发 GET，不受 CORS 限制），不等响应；
+ * 执行走 /act 接口（fetch GET，即发即忘，不读响应）；
  * 结果由每秒一次的 onData 推送体现，页面自己调 ACT.mark() 高亮。
  */
 var ACT = (function () {
@@ -91,25 +91,22 @@ var ACT = (function () {
 
   /** 发起一次动作。key 是 REG 里的名字，idx 是 opt 下标。 */
   function fire(key, idx) {
+    /* 统一走 fetch GET（即发即忘，不读响应）；file:// 页面必须写完整地址 */
     var c0 = REG[key];
     if (c0 && c0.aidl) {
       var on = state[key] ? 0 : 1;
-      var im0 = new Image();
-      im0.src = 'http://127.0.0.1:8090/aidlset?k=' + c0.aidl + '&v=' + on;
+      fetch('http://127.0.0.1:8090/aidlset?k=' + c0.aidl + '&v=' + on).catch(function () {});
       return;
     }
     var c = REG[key];
     if (!c || idx < 0 || idx >= c.opt.length) return;
     var t = (c.tgt && c.tgt[idx]) || c.opt[idx];
-    var img = new Image();
-    /* 页面是 file:// 加载的，这里必须写完整地址：
-       '/act' 会被解析成 file:///act，根本发不到 8090 */
-    img.src = 'http://127.0.0.1:8090/act?d=' + c.d
+    fetch('http://127.0.0.1:8090/act?d=' + c.d
       + '&x=' + encodeURIComponent(c.act || '')
       + '&a=' + encodeURIComponent(c.a || '')
       + '&t=' + encodeURIComponent(t)
       + '&nav=' + c.nav.map(encodeURIComponent).join(',')
-      + '&_=' + Date.now();
+      + '&_=' + Date.now()).catch(function () {});
   }
 
   /** 把按钮组渲染到容器里。容器的样式由页面 CSS 决定。 */
