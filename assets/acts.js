@@ -1,7 +1,8 @@
 /* 车机快捷动作库
  *
  * 加新功能：在 REG 里加一项，页面上放个容器再 ACT.bar('key', '#容器')。
- * 执行走 /act 接口（fetch GET，即发即忘，不读响应）；
+ * 统一 POST /run，带 cmd（CarCmd 语义）+ 老 act/aidl 参数，由后端自动分发
+ * （carcmd 在走语义注入，不在回退无障碍/AIDL）。即发即忘，不读响应；
  * 结果由每秒一次的 onData 推送体现，页面自己调 ACT.mark() 高亮。
  */
 var ACT = (function () {
@@ -26,6 +27,8 @@ var ACT = (function () {
       a: 'com.zone.hmi.settings/.ui.MainFragmentActivity',
       nav: ['雨刮后视镜'],
       opt: ['低', '标准', '高', '极高'],
+      /* cmd：CarCmd 语义指令，与 opt 一一对应（有 carcmd 时走语义注入） */
+      cmd: ['雨刮低', '雨刮标准', '雨刮高', '雨刮极高'],
       tgt: ['@c_tab_indicator_item_text#0', '@c_tab_indicator_item_text#1',
             '@c_tab_indicator_item_text#2', '@c_tab_indicator_item_text#3'],
       label: '雨刮'
@@ -36,6 +39,7 @@ var ACT = (function () {
       a: 'com.zone.hmi.settings/.ui.MainFragmentActivity',
       nav: ['门窗'],
       opt: ['锁车自动关窗', '全关', '全开', '通风'],
+      cmd: ['打开锁车自动关窗', '关闭所有车窗', '打开所有车窗', '主驾车窗通风'],
       tgt: ['@outer_door_lock_wrap_1', '@outer_door_ivi_window_fully_closed',
             '@outer_door_ivi_window_fully_open', '@outer_door_ivi_window_wind'],
       label: '车窗'
@@ -62,6 +66,7 @@ var ACT = (function () {
       a: 'com.zone.hmi.settings/.ui.MainFragmentActivity',
       nav: [],
       opt: ['关闭', '示宽', '近光', '自动'],
+      cmd: ['关闭车灯', '示宽灯', '近光灯', '自动大灯'],
       /* 示宽灯/近光灯是纯图标没有文字，只能用 c_tab_indicator_item_image 的索引；
          该页正好只有这两个 image，size=2 */
       tgt: ['@c_tab_indicator_item_text#0', '@c_tab_indicator_item_image#0',
@@ -77,6 +82,8 @@ var ACT = (function () {
     wirelesscharging: {
       opt: ['无线充电'],
       aidl: 'wirelesscharging',
+      /* 开关：开/关两条语义指令，按当前 state 选 */
+      cmd: ['打开无线充电', '关闭无线充电'],
       label: '无线充电'
     }
   };
@@ -90,23 +97,43 @@ var ACT = (function () {
   }
 
   /** 发起一次动作。key 是 REG 里的名字，idx 是 opt 下标。 */
+  /** 发起一次动作：统一 POST /run，带全部参数，由后端决定走 carcmd / act / aidl。 */
   function fire(key, idx) {
-    /* 统一走 fetch GET（即发即忘，不读响应）；file:// 页面必须写完整地址 */
-    var c0 = REG[key];
-    if (c0 && c0.aidl) {
-      var on = state[key] ? 0 : 1;
-      fetch('http://127.0.0.1:8090/aidlset?k=' + c0.aidl + '&v=' + on).catch(function () {});
-      return;
-    }
     var c = REG[key];
-    if (!c || idx < 0 || idx >= c.opt.length) return;
-    var t = (c.tgt && c.tgt[idx]) || c.opt[idx];
-    fetch('http://127.0.0.1:8090/act?d=' + c.d
-      + '&x=' + encodeURIComponent(c.act || '')
-      + '&a=' + encodeURIComponent(c.a || '')
-      + '&t=' + encodeURIComponent(t)
-      + '&nav=' + c.nav.map(encodeURIComponent).join(',')
-      + '&_=' + Date.now()).catch(function () {});
+    if (!c) return;
+    var parts = [];
+
+    // cmd：CarCmd 语义指令（有就带；无线充电是开关，按当前 state 取反）
+    if (c.cmd) {
+      var cmd;
+      if (c.aidl) {
+        // 开关类：当前开→发"关闭"，当前关→发"打开"
+        cmd = state[key] ? c.cmd[1] : c.cmd[0];
+      } else {
+        cmd = (idx >= 0 && idx < c.cmd.length) ? c.cmd[idx] : null;
+      }
+      if (cmd) parts.push('cmd=' + encodeURIComponent(cmd));
+    }
+
+    // 老 act 参数（carcmd 不在时回退用）
+    if (c.aidl) {
+      parts.push('k=' + encodeURIComponent(c.aidl));
+      parts.push('v=' + (state[key] ? 0 : 1));
+    } else if (idx >= 0 && idx < c.opt.length) {
+      var t = (c.tgt && c.tgt[idx]) || c.opt[idx];
+      parts.push('d=' + (c.d || 0));
+      parts.push('x=' + encodeURIComponent(c.act || ''));
+      parts.push('a=' + encodeURIComponent(c.a || ''));
+      parts.push('t=' + encodeURIComponent(t));
+      parts.push('nav=' + (c.nav ? c.nav.map(encodeURIComponent).join(',') : ''));
+    }
+
+    parts.push('_=' + Date.now());
+    fetch('http://127.0.0.1:8090/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
+      body: parts.join('&')
+    }).catch(function () {});
   }
 
   /** 把按钮组渲染到容器里。容器的样式由页面 CSS 决定。 */
