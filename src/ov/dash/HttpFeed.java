@@ -151,6 +151,18 @@ final class HttpFeed {
             return;
         }
 
+        if ("/run".equals(path)) {
+            /* 车机命令：POST form，转发到 CarCmd 127.0.0.1:8091；carcmd 不在也不影响其他接口 */
+            if (!"POST".equals(method)) {
+                send(s, 405, "text/plain; charset=utf-8", "请用 POST (cmd=...&value=...)");
+                return;
+            }
+            byte[] rb = readBody(s, in, hdr, 1);
+            String form = rb == null ? "" : new String(rb, "UTF-8");
+            send(s, 200, "application/json; charset=utf-8", forwardToCarCmd(form));
+            return;
+        }
+
         /* 文件浏览：服务就在车机上，直接读本地文件系统，不用 adb */
         if (path.startsWith("/files/")) {
             handleFiles(s, path.substring(7), query, method, in, hdr);
@@ -170,9 +182,6 @@ final class HttpFeed {
         } else if ("/json".equals(path)) {
             String body = pick(src.json(), query);
             send(s, 200, "application/json; charset=utf-8", body == null ? "{}" : body);
-        } else if ("/run".equals(path)) {
-            /* 车机命令：转发到 CarCmd 的 127.0.0.1:8091；carcmd 不在也不影响其他接口 */
-            send(s, 200, "application/json; charset=utf-8", forwardToCarCmd(query));
         } else if ("/trips".equals(path)) {
             TripStore ts = DashService.trips();
             int page = intParam(query, "page", 1);
