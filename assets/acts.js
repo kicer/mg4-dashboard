@@ -38,11 +38,21 @@ var ACT = (function () {
       act: 'com.zone.intent.tab.vehiclesettings',
       a: 'com.zone.hmi.settings/.ui.MainFragmentActivity',
       nav: ['门窗'],
-      opt: ['锁车自动关窗', '全关', '全开', '通风'],
-      cmd: ['打开锁车自动关窗', '关闭所有车窗', '打开所有车窗', '主驾车窗通风'],
-      tgt: ['@outer_door_lock_wrap_1', '@outer_door_ivi_window_fully_closed',
+      opt: ['全关', '全开', '通风'],
+      cmd: ['关闭所有车窗', '打开所有车窗', '主驾车窗通风'],
+      tgt: ['@outer_door_ivi_window_fully_closed',
             '@outer_door_ivi_window_fully_open', '@outer_door_ivi_window_wind'],
       label: '车窗'
+    },
+    winlock: {
+      d: 0,
+      act: 'com.zone.intent.tab.vehiclesettings',
+      a: 'com.zone.hmi.settings/.ui.MainFragmentActivity',
+      nav: ['门窗'],
+      opt: ['锁车自动关窗'],
+      cmd: ['打开锁车自动关窗', '关闭锁车自动关窗'],
+      tgt: ['@outer_door_lock_wrap_1'],
+      label: '锁车自动关窗'
     },
     drive: {
       d: 0,
@@ -88,27 +98,17 @@ var ACT = (function () {
     }
   };
 
-  /* 开关类按钮的当前状态，页面每帧通过 setState() 更新；
-     AIDL 直写时要按它取反（开关只有开/关，没有"目标值"这一说） */
-  var state = {};
-
-  function setState(key, on) {
-    state[key] = !!on;
-  }
-
-  /** 发起一次动作。key 是 REG 里的名字，idx 是 opt 下标。 */
-  /** 发起一次动作：统一 POST /run，带全部参数，由后端决定走 carcmd / act / aidl。 */
-  function fire(key, idx) {
+  /** 发起一次动作。key/opt 下标；val=开关目标状态(true开/false关，非开关忽略)。 */
+  function fire(key, idx, val) {
     var c = REG[key];
     if (!c) return;
     var parts = [];
 
-    // cmd：CarCmd 语义指令（有就带；无线充电是开关，按当前 state 取反）
+    // cmd：cmd 为双值数组 = 开关，按 val 选 [0]开/[1]关；否则按 opt 下标
     if (c.cmd) {
       var cmd;
-      if (c.aidl) {
-        // 开关类：当前开→发"关闭"，当前关→发"打开"
-        cmd = state[key] ? c.cmd[1] : c.cmd[0];
+      if (c.cmd.length === 2) {
+        cmd = val === true ? c.cmd[0] : (val === false ? c.cmd[1] : null);
       } else {
         cmd = (idx >= 0 && idx < c.cmd.length) ? c.cmd[idx] : null;
       }
@@ -118,7 +118,7 @@ var ACT = (function () {
     // 老 act 参数（carcmd 不在时回退用）
     if (c.aidl) {
       parts.push('k=' + encodeURIComponent(c.aidl));
-      parts.push('v=' + (state[key] ? 0 : 1));
+      parts.push('v=' + (val ? 1 : 0));
     } else if (idx >= 0 && idx < c.opt.length) {
       var t = (c.tgt && c.tgt[idx]) || c.opt[idx];
       parts.push('d=' + (c.d || 0));
@@ -175,5 +175,5 @@ var ACT = (function () {
     if (b) b.className = v ? 'on' : '';
   }
 
-  return { fire: fire, bar: bar, mark: mark, one: one, setState: setState, reg: REG };
+  return { fire: fire, bar: bar, mark: mark, one: one, reg: REG };
 })();

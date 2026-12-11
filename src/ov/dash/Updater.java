@@ -115,9 +115,15 @@ final class Updater {
                 }
                 Log.e(TAG, "carcmd: remote=" + apk.versionCode + " (" + apk.versionName
                         + ") local=" + cur);
-                if (cur >= apk.versionCode) {
+                /* 本地没装（cur<0）无条件装；已装则只在远端更新时装。
+                   卸载后重装走前者，不看旧版本号。 */
+                if (cur >= 0 && cur >= apk.versionCode) {
                     out.delete();
-                    say(cb, "车机控制已是最新 v" + apk.versionName, false);
+                    /* 版本已是最新但服务可能没起（如刚卸载重装/重启后）→ 拉起一次 */
+                    try {
+                        AdbShell.exec(ctx, "am start-foreground-service -n ov.carcmd/ov.carcmd.CarCmdService", 5000);
+                    } catch (Throwable ignore) {}
+                    say(cb, "车机控制已是最新，已启动", false);
                     return;
                 }
                 say(cb, "正在安装车机控制 v" + apk.versionName + "…", false);
@@ -126,7 +132,11 @@ final class Updater {
                                 : DashService.config().installInstaller);
                 if (res != null && res.contains("Success")) {
                     out.delete();
-                    say(cb, "安装成功 v" + apk.versionName, false);
+                    // 新装/更新后主动拉起一次（后台启动受限，用 adb 通道最稳）
+                    try {
+                        AdbShell.exec(ctx, "am start-foreground-service -n ov.carcmd/ov.carcmd.CarCmdService", 5000);
+                    } catch (Throwable ignore) {}
+                    say(cb, "安装成功 v" + apk.versionName + "，已启动", false);
                 } else {
                     say(cb, "安装失败：" + (res == null ? "无输出" : res.trim()), true);
                 }

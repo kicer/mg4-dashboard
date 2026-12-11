@@ -1080,15 +1080,18 @@ final class HttpFeed {
                     }
                 } catch (Throwable t) { r = -999; }
                 Log.e(TAG, "aidlset " + k + "=" + v + " -> " + r);
-                if (r == 0) {
-                    try {
-                        android.media.AudioManager am = (android.media.AudioManager)
-                                ctx.getSystemService(Context.AUDIO_SERVICE);
-                        if (am != null) am.playSoundEffect(android.media.AudioManager.FX_KEY_CLICK);
-                    } catch (Throwable ignore) {}
-                }
+                if (r == 0) playClick(ctx);
             }
         }, "ovdash-aidl").start();
+    }
+
+    /** 播放系统点击音（carcmd 成功 / AIDL 成功共用）。 */
+    private static void playClick(Context ctx) {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager)
+                    ctx.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) am.playSoundEffect(android.media.AudioManager.FX_KEY_CLICK);
+        } catch (Throwable ignore) {}
     }
 
     /** /run 统一分发：carcmd 优先，失败回退 act/aidl。返回统一 JSON。 */
@@ -1098,6 +1101,7 @@ final class HttpFeed {
         if (cmd != null && !cmd.isEmpty()) {
             String r = forwardToCarCmd(form);
             if (isCarCmdOk(r)) {
+                playClick(ctx);   // 走 carcmd 没有菜单音，补一个点击反馈（同 doAidl）
                 // 成功：把 carcmd 的 reply 拿出来，标注 via=carcmd
                 try {
                     JSONObject o = new JSONObject(r);

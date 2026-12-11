@@ -794,8 +794,8 @@ function drawCard() {
 
   y = drawCardSeg('车灯模式', 'light', x, y, w, 4, 0, lightIdx()) + 18;
   y = drawCardSeg('雨刮间歇档位', 'wiper', x, y, w, 4, 0, Number(curWiper)) + 18;
-  y = drawCardSeg('车窗控制', 'win', x, y, w, 3, 1, -1) + 10;
-  y = drawCardSwitch('锁车自动关窗', 'win', 0, x, y, w, swLockWin) + 18;
+  y = drawCardSeg('车窗控制', 'win', x, y, w, 3, 0, -1) + 10;
+  y = drawCardSwitch('锁车自动关窗', 'winlock', 0, x, y, w, swLockWin) + 18;
   /* 单踏板控制那行先留着，需要时把这行注释打开、下面那行注释掉；
      drive 组在 acts.js 里没动，随时可以切回来。
   drawCardSwitch('单踏板控制', 'drive', 0, x, y, w, swCharge); */
@@ -818,7 +818,7 @@ function cardHitTest(p) {
 function optimistic(hit) {
   if (hit.key === 'wirelesscharging') {
     swCharge = !swCharge;
-  } else if (hit.key === 'win' && hit.idx === 0) {
+  } else if (hit.key === 'winlock') {
     swLockWin = !swLockWin;
   } else if (hit.key === 'wiper') {
     curWiper = hit.idx;
@@ -916,8 +916,6 @@ window.onData = function (d) {
      8 是唯一的关，其余都当开 —— 以后真出现中间值（比如放了手机的充电中状态）
      也不会被误判成关。 */
   if (d.MPWCSTA != null) swCharge = Number(d.MPWCSTA) !== 8;
-  /* 同步给 acts.js：AIDL 直写要按当前状态取反 */
-  ACT.setState('wirelesscharging', swCharge);
   if (d.IACINCARTEM != null) inTemp = d.IACINCARTEM;
   if (d.OUTSIDE_TEP != null) outTemp = d.OUTSIDE_TEP;
   if (d.FL_TIRE_PRESSURE != null) tp[0] = d.FL_TIRE_PRESSURE;
@@ -988,8 +986,12 @@ window.onData = function (d) {
     /* 卡片命中优先：按钮/开关行直接发动作，不再往下看宠物 */
     var hit = cardHitTest(p);
     if (hit) {
+      /* 开关行：把目标状态算好直接传给 fire（acts.js 无状态，避免时序耦合） */
+      var val = null;
+      if (hit.key === 'wirelesscharging') val = !swCharge;
+      else if (hit.key === 'winlock') val = !swLockWin;
       optimistic(hit);
-      ACT.fire(hit.key, hit.idx);
+      ACT.fire(hit.key, hit.idx, val);
       e.preventDefault();
       return;
     }
