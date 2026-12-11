@@ -142,6 +142,15 @@ final class HttpFeed {
             path = path.substring(0, q);
         }
 
+        if ("OPTIONS".equals(method)) {
+            /* CORS 预检：file:// 页面 fetch POST 到 8090 时浏览器可能先发 OPTIONS */
+            send(s, 204, "text/plain; charset=utf-8", "",
+                    "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+                  + "Access-Control-Allow-Headers: Content-Type\r\n"
+                  + "Access-Control-Max-Age: 86400\r\n");
+            return;
+        }
+
         if ("/install".equals(path)) {
             if (!"POST".equals(method)) {
                 send(s, 405, "text/plain; charset=utf-8", "请用 POST 上传 APK");
@@ -1190,6 +1199,8 @@ final class HttpFeed {
         switch (code) {
             case 200:
                 return "OK";
+            case 204:
+                return "No Content";
             case 302:
                 return "Found";
             case 404:
