@@ -1056,9 +1056,9 @@ final class HttpFeed {
     private static String forwardToCarCmd(String query) {
         HttpURLConnection conn = null;
         try {
-            // 只透传白名单参数，重新编码（param 已 URL 解码过）
+            // 对外只放行 cmd/value；hex/service/json/timeout 是 carcmd 内部调试参数，不从这里透传
             StringBuilder qs = new StringBuilder();
-            String[] keys = {"cmd", "value", "hex", "service", "json", "timeout"};
+            String[] keys = {"cmd", "value"};
             boolean first = true;
             for (String k : keys) {
                 String v = param(query, k);
@@ -1067,10 +1067,7 @@ final class HttpFeed {
                         .append(URLEncoder.encode(v, "UTF-8"));
                 first = false;
             }
-            // 有 hex/json 走 /cmd，否则走 /run
-            String path = (param(query, "hex") != null || param(query, "json") != null)
-                    ? "/cmd" : "/run";
-            URL url = new URL("http://127.0.0.1:8091" + path + qs.toString());
+            URL url = new URL("http://127.0.0.1:8091/run" + qs.toString());
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(600);
