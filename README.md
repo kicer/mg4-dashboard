@@ -11,21 +11,11 @@ app 只做两件事：**采集车辆数据** → **推给你自己写的网页**
 
 ## 一键安装（推荐）
 
-不用敲命令，手机上装个 app 就能装完。
+1. 准备烧录好 [esp32-mg4](https://git.foresh.com/kicer/esp32-mg4) 程序的开发板
+2. 上电连接 **MG4-AP** 热点后，进入应用商店
+3. 安装 **悬浮仪表盘** —— 启动后自动配置好所有权限
 
-1. 手机装 [**mg4shell**](https://github.com/kicer/mg4-adb-shell/releases) —— 一个手机端的 adb 客户端
-2. 打开它，顶部填车机 IP `xxx.xxx.xxx.xxx:5555`，点「连接」
-3. 切到 **批量** 页，长按 `ovdash hud` 那条 → 选「执行」
-
-剩下的它会自己跑完：下载 APK → 推车机 → 安装 → 启动。
-
-**权限由 app 自己处理**：首次启动 5 秒内自动补齐悬浮窗、使用统计、存储访问、通知监听、无障碍，
-补完会重建浮层。不需要手动敲 appops，也不用手动改无障碍列表。
-
-> **前提是车机已经能用 adb 连**。无线 ADB 怎么开见 [esp32-mg4](https://github.com/kicer/esp32-mg4)，
-> 烧好开发板插上去就有，不需要 USB 线。
-
-装完回到桌面，浮层就在上面了。
+> 定位授权后回到桌面即可显示悬浮仪表盘。仪表屏只在 D 档地图模式下显示。
 
 ---
 
@@ -290,5 +280,4 @@ AGENTS.md        接手这个项目先看它：代码地图、硬约束、常见
 
 ## 相关项目
 
-- [**mg4shell**](https://github.com/kicer/mg4-adb-shell) — 手机端 adb 客户端，本项目的安装就是用它一键跑的
-- [**esp32-mg4**](https://github.com/kicer/esp32-mg4) — 无线 ADB 硬件方案
+- [**esp32-mg4**](https://github.com/kicer/esp32-mg4) — 无线 ADB 硬件方案，本项目一键安装的基础

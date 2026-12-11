@@ -129,7 +129,9 @@
   .upd svg{width:16px;height:16px;margin-right:9px;fill:none;stroke:currentColor;
     stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .upd:active{background:rgba(0,184,212,.2)}
-  /* 车机控制：状态行右侧的下载图标按钮 */
+  /* 操作行里按钮独占一行，去掉 .upd 为「文字后跟按钮」预留的左间距 */
+  .upd.solo{margin-left:0}
+  /* 车机控制：状态行右侧的图标按钮（刷新） */
   .icon-btn{display:inline-flex;align-items:center;justify-content:center;
     margin-left:14px;padding:8px;border-radius:9px;font-family:inherit;cursor:pointer;
     border:1px solid rgba(0,184,212,.45);background:rgba(0,184,212,.09);color:#7fd6e8}
@@ -447,17 +449,15 @@
         <div class="box">
           <div class="box-h"><div class="box-t">接口<span class="tag">JSON</span></div></div>
           <div class="api">
-            <div class="api-r"><code>/</code><span>安装页面</span></div>
+            <div class="api-r"><code>/</code><span>控制台首页</span></div>
             <div class="api-r"><code>/json</code><span>全部字段的当前快照</span></div>
             <div class="api-r"><code>/json?keys=A,B</code><span>仅返回指定字段</span></div>
             <div class="api-r"><code>/health</code><span>运行状态</span></div>
-            <div class="api-r"><code>/trips?page=&amp;size=</code><span>行程记录，分页</span></div>
+            <div class="api-r"><code>/trips?page=&amp;size=</code><span>行程记录</span></div>
             <div class="api-r"><code>/trips/{id}?step=</code><span>单段行程汇总与曲线采样</span></div>
             <div class="api-r"><code>/stats?days=</code><span>按日聚合统计</span></div>
             <div class="api-r"><code>/config</code><span>运行配置</span></div>
-            <div class="api-r"><code>/db</code><span>下载行程数据库快照</span></div>
-            <div class="api-r"><code>/run</code><span>车机命令（POST，自动分发）</span></div>
-            <div class="api-r"><code>/carcmd</code><span>车机控制组件状态</span></div>
+            <div class="api-r"><code>/db</code><span>下载行程数据库</span></div>
           </div>
         </div>
 
@@ -466,20 +466,25 @@
           <div class="row">
             <div class="k">状态</div>
             <div class="v ver-v"><span id="cc-ver">检测中…</span>
-              <button class="icon-btn" id="btn-carcmd-install" title="下载安装">
-                <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/></svg>
+              <button class="icon-btn" id="btn-carcmd-refresh" title="刷新">
+                <svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V9H15"/></svg>
               </button>
             </div>
           </div>
           <div class="row">
-            <div class="k">服务</div>
-            <div class="v" id="cc-run">—</div>
+            <div class="k">接口</div>
+            <div class="v"><span class="url">http://127.0.0.1:8091/run</span></div>
           </div>
           <div class="row">
-            <div class="k">接口</div>
-            <div class="v"><span class="url">127.0.0.1:8091 /run</span></div>
+            <div class="k">操作</div>
+            <div class="v ver-v">
+              <button class="upd solo" id="btn-carcmd-install">
+                <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/></svg>
+                下载更新
+              </button>
+            </div>
           </div>
-          <div class="hint">未安装时走无障碍回退，不影响基本功能；安装后走语义注入。</div>
+          <div class="hint">安装后走命令注入，否则回退至无障碍模式</div>
         </div>
       </div>
     </div>
@@ -1535,17 +1540,25 @@ window.onUpdate = function (text, bad) {
 /* 车机控制组件（CarCmd）状态与安装 */
 function refreshCarCmd() {
   var v = document.getElementById('cc-ver');
-  var r = document.getElementById('cc-run');
-  if (!window.dash || !dash.carcmdStatus) { v.textContent = '预览环境不支持'; r.textContent = '—'; return; }
+  if (!window.dash || !dash.carcmdStatus) { v.textContent = '预览环境不支持'; return; }
   try {
     var s = JSON.parse(dash.carcmdStatus());
-    v.textContent = s.installed ? ('已安装 v' + s.version) : '未安装（走回退）';
-    r.textContent = s.running ? '运行中' : (s.installed ? '未运行' : '—');
-    v.className = s.installed ? 'v' : 'v warn';
+    if (!s.installed) {
+      v.textContent = '未安装（回退无障碍）';
+      v.style.color = '#ffb74d';
+    } else if (s.running) {
+      v.textContent = '运行中 v' + s.version;
+      v.style.color = '';
+    } else {
+      v.textContent = '已安装 v' + s.version + '（未运行）';
+      v.style.color = '#ffb74d';
+    }
   } catch (e) {
-    v.textContent = '检测失败'; r.textContent = '—';
+    v.textContent = '检测失败'; v.style.color = '#ffb74d';
   }
 }
+
+document.getElementById('btn-carcmd-refresh').onclick = refreshCarCmd;
 
 document.getElementById('btn-carcmd-install').onclick = function () {
   if (!window.dash || !dash.installCarCmd) { toast('预览环境不支持', true); return; }
