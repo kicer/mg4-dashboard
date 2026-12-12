@@ -57,7 +57,7 @@ final class Updater {
                     return;
                 }
                 File out = new File(ctx.getCacheDir(), "update.apk");
-                String err = download(URL_OVDASH, out);
+                String err = download(URL_OVDASH, out, cb, "下载更新包");
                 if (err != null) {
                     say(cb, "下载失败：" + err, true);
                     return;
@@ -101,7 +101,7 @@ final class Updater {
                     return;
                 }
                 File out = new File(ctx.getCacheDir(), "carcmd.apk");
-                String err = download(URL_CARCMD, out);
+                String err = download(URL_CARCMD, out, cb, "下载车机控制");
                 if (err != null) { say(cb, "下载失败：" + err, true); return; }
                 PackageInfo apk = ctx.getPackageManager()
                         .getPackageArchiveInfo(out.getAbsolutePath(), 0);
@@ -209,7 +209,7 @@ final class Updater {
         }
     }
 
-    private static String download(String url, File out) {
+    private static String download(String url, File out, Cb cb, String label) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(url).openConnection();
@@ -225,8 +225,17 @@ final class Updater {
             try {
                 byte[] b = new byte[8192];
                 int n;
+                long done = 0, lastNotify = 0;
+                long total = c.getContentLengthLong();
                 while ((n = in.read(b)) > 0) {
                     fos.write(b, 0, n);
+                    done += n;
+                    /* 每 128KB 回传一次进度，4G 慢速下 toast 也能不断刷新 */
+                    if (cb != null && done - lastNotify >= 128 * 1024) {
+                        String pct = total > 0 ? (" " + (done * 100 / total) + "%") : "";
+                        say(cb, label + pct, false);
+                        lastNotify = done;
+                    }
                 }
             } finally {
                 closeQuietly(in);
