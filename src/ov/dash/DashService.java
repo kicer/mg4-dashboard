@@ -117,6 +117,7 @@ public class DashService extends Service {
 
     /** 只读 HTTP 接口；null = 未开或启动失败。 */
     private HttpFeed http;
+    private int httpRunningPort = -1;   /* 当前 HTTP 实际监听的端口，-1=未运行 */
     /** 行程库；null = 没开或打开失败（U 盘未插时不降级）。 */
     private static TripStore tripStore;
     /** 最近一次采集的原始对象，喂行程库用，避免每秒钟重新解析一遍 JSON。 */
@@ -757,9 +758,15 @@ public class DashService extends Service {
 
     /** 起停只读 HTTP 接口：配置变了就重开；端口被占只记日志，不影响其它功能。 */
     private void startHttp() {
+        /* 幂等：reloadAll 会反复调本方法，已在该端口跑就不重建
+           （stop 后立即重绑会撞 EADDRINUSE，实测 8090 挂掉）。 */
+        if (cfg.httpEnabled && http != null && httpRunningPort == cfg.httpPort) {
+            return;
+        }
         if (http != null) {
             http.stop();
             http = null;
+            httpRunningPort = -1;
         }
         if (!cfg.httpEnabled) {
             Log.e(TAG, "http off");
@@ -774,6 +781,7 @@ public class DashService extends Service {
         });
         if (f.start()) {
             http = f;
+            httpRunningPort = cfg.httpPort;
             Log.e(TAG, "http on 0.0.0.0:" + cfg.httpPort);
         }
     }
@@ -1278,6 +1286,7 @@ public class DashService extends Service {
      *  同层按 addView 顺序叠，浮层挂上就压住卡片；重启让卡片重新 addView 排到上面。
      *  开关见 cfg.mediaCenterReset。 */
     private boolean mediaCenterResetDone;
+    private volatile boolean mediaResetRunning;   /* 防止并发重复执行媒体重置 */
     /** 启动初始化进度：perm → a11y → adb → media → done（失败是 fail:xxx）。
         只在启动阶段顺序写一次，之后不变，给 HTML 显示加载进度。 */
     /* 启动各阶段状态：拆开写避免多线程互相覆盖。dump 用 boot 汇总字段。 */
@@ -1297,6 +1306,12 @@ public class DashService extends Service {
         if (mediaCenterResetDone || !cfg.mediaCenterReset) {
             return;
         }
+        /* 防重：权限线程和 reloadAll 都会调，两次并发 force-stop 会互相杀掉刚拉起的进程 */
+        if (mediaResetRunning) {
+            Log.e(TAG, "media reset 已在跑，跳过重复调用");
+            return;
+        }
+        mediaResetRunning = true;
         mediaCenterResetDone = true;
         /* 内部有 sleep，必须在后台线程跑：reloadAll 是从主线程调的 */
         new Thread(new Runnable() {
@@ -1318,12 +1333,22 @@ public class DashService extends Service {
                         if (!after.isEmpty()) break;
                     }
                     if (after.isEmpty()) {
-                        /* 超时：再 force-stop 一次清掉 stopped/残留标记（不主动 start，避免 ANR），
-                           之后客户端起来会自行 bind 拉起。 */
-                        Log.e(TAG, "mediacenter 60s 未恢复，再 force-stop 一次");
+                        /* 超时：可能客户端（multimedia）的 bind 代理已 DEAD、不再重试，
+                           此时 force-stop 没用。重启 multimedia 触发它重新 bind，
+                           系统就会把 mediacenter 拉起来（bind 通道，不触发 ANR）。 */
+                        Log.e(TAG, "mediacenter 60s 未恢复，重启 multimedia 客户端试试");
                         AdbShell.exec(DashService.this,
-                                "am force-stop com.zone.service.mediacenter", 5000);
-                        bootMedia = "fail:media";
+                                "am force-stop com.zone.hmi.multimedia", 5000);
+                        try { Thread.sleep(1000); } catch (InterruptedException ignore) {}
+                        AdbShell.exec(DashService.this, "monkey -p com.zone.hmi.multimedia "
+                                + "-c android.intent.category.LAUNCHER 1", 8000);
+                        /* 再等 30 秒 */
+                        for (int i = 0; i < 30; i++) {
+                            try { Thread.sleep(1000); } catch (InterruptedException ignore) {}
+                            after = pidOfMedia();
+                            if (!after.isEmpty()) break;
+                        }
+                        bootMedia = after.isEmpty() ? "fail:media" : "done";
                     } else {
                         bootMedia = "done";
                     }
@@ -1333,6 +1358,8 @@ public class DashService extends Service {
                 } catch (Throwable t) {
                     Log.e(TAG, "reset mediacenter fail: " + t);
                     bootMedia = "fail:media";
+                } finally {
+                    mediaResetRunning = false;
                 }
             }
         }, "ovdash-mediareset").start();

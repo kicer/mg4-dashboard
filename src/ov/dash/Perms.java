@@ -156,6 +156,10 @@ final class Perms {
         } else {
             rebindA11y(ctx);
         }
+        /* bind 是异步的：toggle 完立刻查会误判（实测差过 5ms）。最多等 3s，连上就退。 */
+        for (int i = 0; i < 10 && !TopWatcher.connected; i++) {
+            try { Thread.sleep(300); } catch (Throwable ignore) {}
+        }
     }
 
     /** 已启用但服务实例失效：先移除再启用，触发系统重新绑定（disable→enable toggle）。 */
