@@ -76,7 +76,7 @@ var ACT = (function () {
       a: 'com.zone.hmi.settings/.ui.MainFragmentActivity',
       nav: [],
       opt: ['关闭', '示宽', '近光', '自动'],
-      cmd: ['关闭车灯', '示宽灯', '近光灯', '自动大灯'],
+      cmd: ['关闭车灯', '打开示廓灯', '打开近光灯', '打开自动大灯'],
       /* 示宽灯/近光灯是纯图标没有文字，只能用 c_tab_indicator_item_image 的索引；
          该页正好只有这两个 image，size=2 */
       tgt: ['@c_tab_indicator_item_text#0', '@c_tab_indicator_item_image#0',
