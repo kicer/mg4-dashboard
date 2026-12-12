@@ -192,8 +192,7 @@
     <div class="card">
       <h2>安装应用</h2>
       <p class="desc">
-        上传 APK 后由车机以<b>应用商店模式</b>安装，保留桌面图标与既有权限。
-        安装会重启应用，页面连接中断属正常现象。
+        上传后由车机以<b>应用商店模式</b>安装，保留桌面图标与既有权限。
       </p>
 
       <label class="picker" for="file">
@@ -725,14 +724,24 @@ document.getElementById('finput').addEventListener('change', function () {
     fstat('上传中 ' + i + '/' + fs.length + '：' + f.name);
     var fd = new FormData();
     fd.append('file', f, f.name);
-    fetch('/files/put?path=' + encodeURIComponent(fpath) +
-          '&name=' + encodeURIComponent(f.name), { method: 'POST', body: fd })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        if (!d.ok) fstat('上传失败：' + (d.error || f.name), 1);
-        next();
-      })
-      .catch(function (e) { fstat('上传失败：' + e.message, 1); next(); });
+    /* fetch 拿不到上传进度，换 XHR 只为了这一行百分比 */
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/files/put?path=' + encodeURIComponent(fpath) +
+             '&name=' + encodeURIComponent(f.name));
+    xhr.upload.onprogress = function (e) {
+      if (e.lengthComputable) {
+        fstat('上传中 ' + i + '/' + fs.length + ' · ' +
+              Math.round(e.loaded / e.total * 100) + '%：' + f.name);
+      }
+    };
+    xhr.onload = function () {
+      var d = {};
+      try { d = JSON.parse(xhr.responseText); } catch (e) { }
+      if (!d.ok) fstat('上传失败：' + (d.error || f.name), 1);
+      next();
+    };
+    xhr.onerror = function () { fstat('上传失败：' + f.name, 1); next(); };
+    xhr.send(fd);
   }
   next();
 });
@@ -756,7 +765,7 @@ document.documentElement.removeAttribute('data-tab');
 <script>
 /* ============================================================
    上传安装
-   用 XHR 拿进度；安装会杀掉应用进程，连接中断按成功处理
+   用 XHR 拿进度；收完立即返回 installing，安装放后台，页面不会长时间卡住
    ============================================================ */
 (function () {
   var fileInput = document.getElementById('file');
@@ -843,6 +852,10 @@ document.documentElement.removeAttribute('data-tab');
       }
       var r = {};
       try { r = JSON.parse(xhr.responseText); } catch (e) { }
+      if (r.status === 'installing') {
+        setStatus('已接收 ' + (r.size/1024/1024).toFixed(1) + 'MB · 车机正在安装，进度请看车机屏幕', 'wait');
+        return;
+      }
       /* pm install 的输出多行（avc/permission/... 一堆），只挑关键那行 */
       var out = (r.out || '').trim();
       var line = '';
@@ -863,8 +876,8 @@ document.documentElement.removeAttribute('data-tab');
       progress.style.display = 'none';
       btn.textContent = '上传并安装';
       btn.disabled = false;
-      /* 装本应用时 pm install 杀进程，连接断开就是“在重启”的信号 */
-      setStatus('连接断开 —— 装的是本应用，正在重启。等几秒刷新本页', 'wait');
+      /* 断连可能是主程序在重启，也可能只是网络超时；不假定装的是谁 */
+      setStatus('连接中断，安装可能仍在进行', 'wait');
     });
 
     xhr.send(chosen);

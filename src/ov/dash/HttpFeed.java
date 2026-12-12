@@ -283,6 +283,8 @@ final class HttpFeed {
     /** POST /install：收一个 APK（裸二进制或 multipart 都行），交给内置 adb 装。 */
     private void handleInstall(Socket s, String query, InputStream in, java.util.Map<String, String> hdr)
             throws IOException {
+        /* 上传大包：每次 read 最多等 60s（默认 3s，WiFi 抖动就断） */
+        try { s.setSoTimeout(60000); } catch (Throwable ignore) {}
         int len = 0;
         try {
             len = Integer.parseInt(hdr.containsKey("content-length")
@@ -294,8 +296,8 @@ final class HttpFeed {
             send(s, 400, "text/plain; charset=utf-8", "没有请求体");
             return;
         }
-        if (len > 100 * 1024 * 1024) {
-            send(s, 413, "text/plain; charset=utf-8", "太大");
+        if (len > 512L * 1024 * 1024) {
+            send(s, 413, "text/plain; charset=utf-8", "太大（上限 512MB）");
             return;
         }
         /* curl 上传大文件会先发 Expect: 100-continue 等回应，不答会白等 1 秒 */
@@ -306,54 +308,36 @@ final class HttpFeed {
             eo.flush();
         }
 
-        byte[] body = new byte[len];
-        int off = 0;
-        while (off < len) {
-            int n = in.read(body, off, len - off);
-            if (n <= 0) {
-                break;
-            }
-            off += n;
-        }
-        if (off < len) {
-            send(s, 400, "text/plain; charset=utf-8", "请求体不完整");
-            return;
-        }
-
-        byte[] apk = extractFile(hdr.get("content-type"), body);
-        if (apk == null || apk.length < 1024) {
-            send(s, 400, "text/plain; charset=utf-8", "没找到 APK 数据");
-            return;
-        }
-        /* ZIP 魔数：任何 APK 都是 zip，先粗筛掉 png/jpg 这类 */
-        if (apk[0] != 'P' || apk[1] != 'K') {
-            send(s, 400, "text/plain; charset=utf-8", "不是 APK：文件头不是 ZIP（选错文件了？）");
-            return;
-        }
-        /* 只接 APK，并且保留原文件名（装完车机下载目录里一眼能认出是哪个包） */
-        String name = param(query, "name");
-        if (name == null || name.trim().isEmpty()) {
-            name = "upload.apk";
-        }
-        name = name.replace('\\', '/');
-        int sl = name.lastIndexOf('/');
-        if (sl >= 0) {
-            name = name.substring(sl + 1);
-        }
-        if (!name.toLowerCase().endsWith(".apk")) {
+        /* 文件名先定（后面要边收边写） */
+        String nm = param(query, "name");
+        if (nm == null || nm.trim().isEmpty()) nm = "upload.apk";
+        nm = nm.replace('\\', '/');
+        int nsl = nm.lastIndexOf('/');
+        if (nsl >= 0) nm = nm.substring(nsl + 1);
+        if (!nm.toLowerCase().endsWith(".apk")) {
             send(s, 400, "text/plain; charset=utf-8", "只接受 .apk 文件");
             return;
         }
-        File f = new File(cacheDir, name);
+        File f = new File(cacheDir, nm);
+        /* 流式落盘：不把整个 APK 读进内存（大包会 OOM，也拖不住 3s 读超时） */
+        long got;
+        String bnd = boundaryOf(hdr.get("content-type"));
         try {
-            java.io.FileOutputStream fos = new java.io.FileOutputStream(f);
-            try {
-                fos.write(apk);
-            } finally {
-                fos.close();
+            if (bnd != null) {
+                got = streamMultipartToFile(in, len, f, bnd);
+            } else {
+                got = streamRawToFile(in, len, f);
             }
         } catch (Throwable t) {
-            send(s, 500, "text/plain; charset=utf-8", "写入失败：" + t);
+            f.delete();
+            send(s, 500, "text/plain; charset=utf-8", "接收失败：" + t);
+            return;
+        }
+        if (got <= 1024) {
+            f.delete();
+            /* multipart 会裁掉头尾，got 本来就小于 len，不能拿它判"不完整" */
+            String why = (bnd == null && got < len) ? "请求体不完整" : "没找到 APK 数据";
+            send(s, 400, "text/plain; charset=utf-8", why);
             return;
         }
         /* 严格校验：能解析出包名才是真 APK，否则 png 改名成 .apk 也会溜进来 */
@@ -368,20 +352,29 @@ final class HttpFeed {
             send(s, 400, "text/plain; charset=utf-8", "不是有效的 APK：解析不出包名");
             return;
         }
-        boolean keepIcon = !"0".equals(param(query, "icon"));
-        String installer = DashService.config() == null ? null
+        final boolean keepIcon = !"0".equals(param(query, "icon"));
+        final String installer = DashService.config() == null ? null
                 : DashService.config().installInstaller;
-        Log.e(TAG, "http install: " + pi.packageName + " " + apk.length
-                + "B name=" + name + " icon=" + keepIcon + " installer=" + installer);
-        /* 同步等 pm install 的结果：装的是别的 app 时能拿到 Success/Failure；
-         * 装的是本应用时进程会被杀掉，下面的 send 永远执行不到，
-         * 前端会收到连接断开 —— 那本身就是「在重启」的信号 */
-        String out = Updater.installFile(ctx, f, null, keepIcon, installer);
-        boolean ok = out != null && out.contains("Success");
-        send(s, 200, "application/json; charset=utf-8",
-                "{\"ok\":" + ok + ",\"pkg\":\"" + pi.packageName + "\""
-                        + ",\"size\":" + apk.length
-                        + ",\"out\":\"" + jsonEsc(out == null ? "" : out) + "\"}");
+        final String pkgName = pi.packageName;
+        Log.e(TAG, "http install: " + pkgName + " " + got
+                + "B name=" + nm + " icon=" + keepIcon + " installer=" + installer);
+        /* 收完立刻响应，安装放后台：本服务是单线程串行处理，同步等 pm install
+         * 会把页面每秒的 /json 轮询全堵住，浏览器等不及就断连（前端误报"连接断开"）。 */
+        /* 先起安装线程再回响应：send 若因客户端断开抛异常，安装也不会丢 */
+        final File af = f;
+        final long fsize = got;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                Updater.installFile(ctx, af, null, keepIcon, installer);
+            }
+        }, "http-install").start();
+        try {
+            send(s, 200, "application/json; charset=utf-8",
+                    "{\"ok\":true,\"status\":\"installing\",\"pkg\":\"" + pkgName + "\""
+                            + ",\"size\":" + fsize + "}");
+        } catch (Throwable ignore) {
+            /* 客户端已断开（装主程序时会这样），不影响后台安装 */
+        }
     }
 
     /* ================= 文件浏览 ================= */
@@ -527,6 +520,7 @@ final class HttpFeed {
     /** POST /files/put?path=<目录>&name=<文件名> —— 上传单个文件到指定目录 */
     private void filesPut(Socket s, String query, InputStream in, java.util.Map<String, String> hdr)
             throws IOException {
+        try { s.setSoTimeout(60000); } catch (Throwable ignore) {}
         String dirPath = param(query, "path");
         String name = param(query, "name");
         if (dirPath == null || name == null || name.isEmpty()) {
@@ -548,30 +542,44 @@ final class HttpFeed {
             sendJson(s, "{\"ok\":false,\"error\":\"目标不是目录\"}");
             return;
         }
-        byte[] body = readBody(s, in, hdr, 200);
-        if (body == null) {
-            sendJson(s, "{\"ok\":false,\"error\":\"请求体读取失败或超过 200MB\"}");
+        long len = 0;
+        try {
+            len = Long.parseLong(hdr.containsKey("content-length")
+                    ? hdr.get("content-length").trim() : "0");
+        } catch (Throwable ignore) {
+            // 当 0 处理
+        }
+        if (len <= 0) {
+            sendJson(s, "{\"ok\":false,\"error\":\"没有请求体\"}");
             return;
         }
-        byte[] data = extractFile(hdr.get("content-type"), body);
-        if (data == null || data.length == 0) {
-            sendJson(s, "{\"ok\":false,\"error\":\"没收到文件数据\"}");
+        if (len > 512L * 1024 * 1024) {
+            sendJson(s, "{\"ok\":false,\"error\":\"太大（上限 512MB）\"}");
             return;
         }
         File dst = new File(dir, name);
+        /* 流式落盘：不再把整个文件读进内存（大文件会 OOM） */
+        long got;
         try {
-            java.io.FileOutputStream fos = new java.io.FileOutputStream(dst);
-            try {
-                fos.write(data);
-            } finally {
-                fos.close();
+            String ctype = hdr.get("content-type");
+            String bnd = boundaryOf(ctype);
+            if (bnd != null) {
+                got = streamMultipartToFile(in, len, dst, bnd);
+            } else {
+                got = streamRawToFile(in, len, dst);
             }
         } catch (Throwable t) {
+            dst.delete();
             sendJson(s, "{\"ok\":false,\"error\":\"写入失败：" + jsonEsc(String.valueOf(t)) + "\"}");
             return;
         }
-        Log.e(TAG, "files put " + dst + " " + data.length + "B");
-        sendJson(s, "{\"ok\":true,\"size\":" + data.length + "}");
+        if (got <= 0) {
+            dst.delete();
+            sendJson(s, "{\"ok\":false,\"error\":\"没收到文件数据\"}");
+            return;
+        }
+        Log.e(TAG, "files put " + dst + " " + got + "B");
+        sendJson(s, "{\"ok\":true,\"size\":" + got + "}");
     }
 
     /** POST /files/del?path= —— 删文件或整个目录，命中保护名单直接拒绝 */
@@ -774,61 +782,83 @@ final class HttpFeed {
         return b.toString();
     }
 
-    /** multipart 取第一个文件；不是 multipart 就把整个 body 当文件。 */
-    private static byte[] extractFile(String ctype, byte[] body) {
-        if (ctype == null) {
-            return body;
+    /** 裸二进制流式写盘（8KB 缓冲，不占内存）。返回实际写入字节数。 */
+    private static long streamRawToFile(InputStream in, long len, File dst) throws IOException {
+        java.io.FileOutputStream fos = new java.io.FileOutputStream(dst);
+        try {
+            byte[] buf = new byte[8192];
+            long off = 0;
+            while (off < len) {
+                int n = in.read(buf, 0, (int) Math.min(buf.length, len - off));
+                if (n <= 0) break;
+                fos.write(buf, 0, n);
+                off += n;
+            }
+            return off;
+        } finally {
+            try { fos.close(); } catch (Throwable ignore) {}
         }
-        String ct = ctype.toLowerCase();
-        if (!ct.startsWith("multipart/")) {
-            return body;
-        }
-        int bi = ct.indexOf("boundary=");
-        if (bi < 0) {
-            return null;
-        }
-        String b = ctype.substring(bi + 9).trim();
-        if (b.startsWith("\"")) {
-            b = b.substring(1, b.length() - 1);
-        }
-        byte[] delim = ("--" + b).getBytes();
-        int p1 = indexOf(body, delim, 0);
-        if (p1 < 0) {
-            return null;
-        }
-        byte[] sep = "\r\n\r\n".getBytes();
-        int hs = indexOf(body, sep, p1);
-        if (hs < 0) {
-            return null;
-        }
-        int start = hs + 4;
-        int end = indexOf(body, delim, start);
-        if (end < 0) {
-            return null;
-        }
-        int e = end;
-        if (e >= 2 && body[e - 1] == '\n' && body[e - 2] == '\r') {
-            e -= 2;
-        }
-        if (e <= start) {
-            return null;
-        }
-        byte[] out = new byte[e - start];
-        System.arraycopy(body, start, out, 0, out.length);
-        return out;
     }
 
-    private static int indexOf(byte[] hay, byte[] needle, int from) {
-        outer:
-        for (int i = Math.max(0, from); i + needle.length <= hay.length; i++) {
-            for (int j = 0; j < needle.length; j++) {
-                if (hay[i + j] != needle[j]) {
-                    continue outer;
+    /**
+     * multipart 流式写盘：先跳过 part 头（到 \r\n\r\n），把剩余字节全部写到磁盘，
+     * 写完再从文件尾部找 \r\n--boundary 把尾巴截掉。
+     * 这样内存只用 8KB，不随文件大小增长（原来是整个 body 读进内存）。
+     */
+    private static long streamMultipartToFile(InputStream in, long len, File dst, String boundary)
+            throws IOException {
+        /* ① 跳过 part 头 */
+        long skip = 0;
+        int state = 0;
+        int b;
+        while (state < 4 && skip < len && (b = in.read()) >= 0) {
+            skip++;
+            if (b == '\r' && (state == 0 || state == 2)) state++;
+            else if (b == '\n' && (state == 1 || state == 3)) state++;
+            else state = (b == '\r') ? 1 : 0;
+        }
+        if (state < 4) return -1;
+        /* ② 剩余全部落盘 */
+        long written = streamRawToFile(in, len - skip, dst);
+        /* ③ 从尾部截掉 \r\n--boundary... */
+        byte[] end = ("\r\n--" + boundary).getBytes("UTF-8");
+        java.io.RandomAccessFile raf = null;
+        try {
+            raf = new java.io.RandomAccessFile(dst, "rw");
+            long flen = raf.length();
+            int back = (int) Math.min(flen, end.length + 8L);
+            byte[] tail = new byte[back];
+            raf.seek(flen - back);
+            raf.readFully(tail);
+            for (int i = back - end.length; i >= 0; i--) {
+                boolean match = true;
+                for (int k = 0; k < end.length; k++) {
+                    if (tail[i + k] != end[k]) { match = false; break; }
+                }
+                if (match) {
+                    long cut = flen - back + i;
+                    raf.setLength(cut);
+                    return cut;
                 }
             }
-            return i;
+            return written >= 0 ? raf.length() : written;
+        } catch (Throwable t) {
+            return written;
+        } finally {
+            if (raf != null) try { raf.close(); } catch (Throwable ignore) {}
         }
-        return -1;
+    }
+
+    /** 从 content-type 里取 multipart boundary。 */
+    private static String boundaryOf(String ctype) {
+        if (ctype == null) return null;
+        String ct = ctype.toLowerCase();
+        if (!ct.startsWith("multipart/")) return null;
+        int bi = ct.indexOf("boundary=");
+        if (bi < 0) return null;
+        String b = ctype.substring(bi + 9).trim();
+        if (b.startsWith("\"")) b = b.substring(1, b.length() - 1);
+        return b;
     }
 
     /** 读请求头到 map（key 小写），最多 max 字节。 */
