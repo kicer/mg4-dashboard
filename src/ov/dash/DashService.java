@@ -266,47 +266,55 @@ public class DashService extends Service {
         Log.e(TAG, "config loaded: refresh=" + cfg.refresh + " screens=" + cfg.screens.size());
 
         copyMissingAssets();
-        /* 开机自检：appops / 通知监听 / 无障碍，缺了用 adb shell 补上 */
+        /* 权限自检：立即在后台跑（不等 5s）。修完若有改动那么在首次安装场景重建浮层，
+           确认 adb 可达后拉起媒体重置线程（媒体要 adb）。 */
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    bootPerm = "perm";
+                    String fixed = Perms.checkAndFix(DashService.this);
+                    /* 首次安装时权限是后补的：启动阶段 addView 已经失败过，
+                       补完必须重建一次，否则浮层永远不出现 */
+                    if (fixed != null && !fixed.isEmpty()) {
+                        Log.e(TAG, "perms fixed, rebuild screens");
+                        handler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                reloadAll();
+                            }
+                        });
+                    }
+                    if (!AdbShell.reachable()) {
+                        bootPerm = "fail:adb";
+                        return;                     // 没 adb：媒体重置也无法做
+                    }
+                    bootPerm = "done";
+                    /* 媒体重置依赖 adb，等权限自检确认真 adb 后再起（避免抢通道/白等超时） */
+                    resetMediaOnce();
+                } catch (Throwable t) {
+                    Log.e(TAG, "perms thread fail: " + t);
+                    bootPerm = "fail:" + t;
+                }
+            }
+        }, "ovdash-perms").start();
+
+        /* 总检查：5s 后（权限早已修完、系统有足够时间 bind 无障碍），
+           只复查权限和无障碍；媒体不在这里管（它自己的线程负责）。 */
         handler.postDelayed(new Runnable() {
             @Override
             public void run() {
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
-                        try {
-                            boot = "perm";
-                            String fixed = Perms.checkAndFix(DashService.this);
-                            /* 首次安装时权限是后补的：启动阶段 addView 已经失败过，
-                               补完必须重建一次，否则浮层永远不出现 */
-                            if (fixed != null && !fixed.isEmpty()) {
-                                Log.e(TAG, "perms fixed, rebuild screens");
-                                handler.post(new Runnable() {
-                                    @Override
-                                    public void run() {
-                                        reloadAll();
-                                    }
-                                });
-                            }
-                            boot = "a11y";
-                            if (!TopWatcher.connected) {
-                                boot = "fail:a11y";
-                                return;
-                            }
-                            boot = "adb";
-                            if (!AdbShell.reachable()) {
-                                boot = "fail:adb";
-                                return;
-                            }
-                        } catch (Throwable t) {
-                            Log.e(TAG, "perms thread fail: " + t);
-                            boot = "fail:" + t;
-                            return;
-                        }
-                        /* 权限自检跑完再重置媒体服务，别和自检抢 adb 通道 */
-                        boot = "media";
-                        resetMediaOnce();
+                        /* 无障碍：已启用但没绑上（重装后 crashed 残留）→ toggle 重绑 */
+                        bootA11y = "a11y";
+                        Perms.fixA11y(DashService.this);
+                        bootA11y = TopWatcher.connected ? "done" : "fail:a11y";
+                        Log.e(TAG, "boot: perm=" + bootPerm + " a11y=" + bootA11y
+                                + " media=" + bootMedia);
                     }
-                }, "ovdash-perms").start();
+                }, "ovdash-postcheck").start();
             }
         }, 5000);
         /* pm install 会先杀掉本进程再继续装，所以结果日志要等它写完再读 */
@@ -684,7 +692,7 @@ public class DashService extends Service {
         startTripStore();
         /* buildScreens 会重建全部窗口，媒体卡片又会被压住，重新对齐一次。
            进度条也回到最后一步：权限/无障碍/ADB 不会因保存配置而变化，只重跑媒体。 */
-        boot = "media";
+        bootMedia = "media";
         mediaCenterResetDone = false;
         resetMediaOnce();
     }
@@ -886,7 +894,10 @@ public class DashService extends Service {
             try {
                 boolean desktop = isOnDesktop();
                 o.put("onDesktop", desktop);
-                o.put("boot", boot);
+                o.put("boot", boot());
+                o.put("bootPerm", bootPerm);
+                o.put("bootA11y", bootA11y);
+                o.put("bootMedia", bootMedia);
                 if (topPkg != null) {
                     o.put("fgApp", topPkg);
                 }
@@ -1092,6 +1103,12 @@ public class DashService extends Service {
             copyAsset("ui-cluster.html", new File(dlDir, "ui-cluster.html"));
             copyAsset("acts.js", new File(dlDir, "acts.js"));
         }
+        /* 宠物模板：用户目录没有 pet.png 时才放一份，方便直接看到/替换。
+           已有则不碰（用户自己的图不能被覆盖）。 */
+        File petPng = new File(dlDir, "pet.png");
+        if (!petPng.exists()) {
+            copyAsset("pet.png", petPng);
+        }
     }
 
     /** 当前 APK 的版本名，当作 assets 的同步标记。 */
@@ -1263,7 +1280,18 @@ public class DashService extends Service {
     private boolean mediaCenterResetDone;
     /** 启动初始化进度：perm → a11y → adb → media → done（失败是 fail:xxx）。
         只在启动阶段顺序写一次，之后不变，给 HTML 显示加载进度。 */
-    static volatile String boot = "perm";
+    /* 启动各阶段状态：拆开写避免多线程互相覆盖。dump 用 boot 汇总字段。 */
+    static volatile String bootPerm = "perm";
+    static volatile String bootA11y = "a11y";
+    static volatile String bootMedia = "media";
+
+    /** 汇总状态：任一失败优先显示失败，否则未完成的阶段优先，全好了才 done。 */
+    static String boot() {
+        String[] subs = {bootPerm, bootA11y, bootMedia};
+        for (String s : subs) if (s != null && s.startsWith("fail:")) return s;
+        for (String s : subs) if (s != null && !"done".equals(s)) return s;
+        return "done";
+    }
 
     private void resetMediaOnce() {
         if (mediaCenterResetDone || !cfg.mediaCenterReset) {
@@ -1274,29 +1302,37 @@ public class DashService extends Service {
         new Thread(new Runnable() {
             public void run() {
                 try {
-                    /* 刚补过权限或刚重建过浮层，等窗口挂稳再杀，否则顺序又反了 */
-                    Thread.sleep(2000);
                     String before = pidOfMedia();
-                    /* 杀掉后立刻主动拉起，不等系统 bind：空窗从 1.5s 降到 0.3s，
-                       否则用户这时点多媒体会没反应 */
+                    /* 只 force-stop，不主动 start：
+                       startForegroundService 会要求 5s 内 startForeground，
+                       而 MediaCenterService.onCreate 冷启动 >5s → 必 ANR（车厂 app 的坑）。
+                       不主动拉，靠客户端（multimedia/soaservice）自动 re-bind 把服务带起来：
+                       实测六种音源均 1~2s 恢复、零 ANR。 */
                     AdbShell.exec(DashService.this,
                             "am force-stop com.zone.service.mediacenter", 5000);
-                    Thread.sleep(300);
-                    AdbShell.exec(DashService.this, "am start-foreground-service -n "
-                            + "com.zone.service.mediacenter/.MediaCenterService", 5000);
-                    Thread.sleep(1500);
-                    String after = pidOfMedia();
-                    if (after.isEmpty()) {
-                        /* 前台服务也起不来时再补一次（force-stop 会把包标成 stopped） */
-                        AdbShell.exec(DashService.this, "am start-foreground-service -n "
-                                + "com.zone.service.mediacenter/.MediaCenterService", 5000);
-                        Thread.sleep(1500);
+                    /* 轮询最多 60 秒（开机时客户端可能晚起，多给点时间） */
+                    String after = "";
+                    for (int i = 0; i < 60; i++) {
+                        try { Thread.sleep(1000); } catch (InterruptedException ignore) {}
                         after = pidOfMedia();
+                        if (!after.isEmpty()) break;
                     }
-                    boot = after.isEmpty() ? "fail:media" : "done";
+                    if (after.isEmpty()) {
+                        /* 超时：再 force-stop 一次清掉 stopped/残留标记（不主动 start，避免 ANR），
+                           之后客户端起来会自行 bind 拉起。 */
+                        Log.e(TAG, "mediacenter 60s 未恢复，再 force-stop 一次");
+                        AdbShell.exec(DashService.this,
+                                "am force-stop com.zone.service.mediacenter", 5000);
+                        bootMedia = "fail:media";
+                    } else {
+                        bootMedia = "done";
+                    }
                     Log.e(TAG, "reset mediacenter " + before + " -> " + after);
+                    /* 服务重启后旧 Binder 已死，触发一次重绑 */
+                    MediaCenterReader.refresh();
                 } catch (Throwable t) {
                     Log.e(TAG, "reset mediacenter fail: " + t);
+                    bootMedia = "fail:media";
                 }
             }
         }, "ovdash-mediareset").start();

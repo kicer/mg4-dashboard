@@ -21,8 +21,8 @@ final class Config {
     int topCheckMs = 500;
     /** 只读 HTTP 接口：默认打开，设置页可以关。 */
     boolean httpEnabled = true;
-    /** 浮层是否可点击：默认关（保持原样点不动）；开了去掉 FLAG_NOT_TOUCHABLE，由页面自己处理点击。 */
-    boolean overlayClickable = false;
+    /** 浮层是否可点击：默认开（触摸交页面处理）；关了则事件穿透。 */
+    boolean overlayClickable = true;
     /** 启动时重启一次媒体服务：媒体卡片和浮层同为 APPLICATION_OVERLAY，同层按
      *  addView 顺序叠，浮层挂上就压住卡片；重启让卡片重新 addView 排到上面。
      *  只在启动时执行一次，此时通常尚未播放。 */

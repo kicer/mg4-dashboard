@@ -147,6 +147,17 @@ final class Perms {
         run(ctx, "settings put secure accessibility_enabled 1");
     }
 
+    /** 启动流程最后调用：无障碍已启用但没绑上（重装后 crashed 残留）就 toggle 重绑。
+        放在流程末尾，前面的 reload/adb 检查已经给了系统 bind 的时间。 */
+    static void fixA11y(Context ctx) {
+        if (TopWatcher.connected) return;
+        if (!has(ctx, "settings get secure enabled_accessibility_services", A11Y_SERVICE)) {
+            enableA11y(ctx);
+        } else {
+            rebindA11y(ctx);
+        }
+    }
+
     /** 已启用但服务实例失效：先移除再启用，触发系统重新绑定（disable→enable toggle）。 */
     private static void rebindA11y(Context ctx) {
         Log.e(TAG, "perms: a11y 已启用但未绑定，toggle 重绑");
