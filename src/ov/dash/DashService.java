@@ -1032,9 +1032,17 @@ public class DashService extends Service {
                 o.put("bootPerm", bootPerm);
                 o.put("bootA11y", bootA11y);
                 o.put("bootMedia", bootMedia);
-                if (topPkg != null) {
-                    o.put("fgApp", topPkg);
+                String topNow = currentTop();
+                if (topNow != null) {
+                    o.put("fgApp", topNow);
                 }
+                /* 前台判定排查字段：来源 / 更新时间 / 窗口快照 / 最近拒绝，方便确认是否被换挡弹窗污染 */
+                o.put("topSrc", TopWatcher.connected ? "a11y" : topSrc);
+                o.put("topAt", TopWatcher.connected ? TopWatcher.topAt : topAt);
+                o.put("topWins", TopWatcher.connected ? TopWatcher.topWins : "[]");
+                o.put("topLastRej", TopWatcher.connected ? TopWatcher.topLastRej : "");
+                o.put("topAccCnt", TopWatcher.topAccCnt);
+                o.put("topRejCnt", TopWatcher.topRejCnt);
             } catch (Throwable ignore) {
                 // 前台状态取不到不影响其他字段
             }
@@ -1330,10 +1338,14 @@ public class DashService extends Service {
     /** 缓存的前台包名，由 topChecker 维护。 */
     private String topPkg;
     private long topCheckedAt;
+    /** topPkg 来源：init / a11y / usage，/json 排查用。 */
+    private String topSrc = "init";
+    /** topPkg 最近一次更新时间戳。 */
+    private long topAt;
 
     /** 当前是否在桌面。取配置里第一个 onlyOnDesktop 屏的 launcherPkg 作为基准。 */
     private boolean isOnDesktop() {
-        String top = topPkg;
+        String top = currentTop();
         if (top == null) {
             return false;
         }
@@ -1345,13 +1357,15 @@ public class DashService extends Service {
         return "com.zone.hmi.launcher".equals(top);
     }
 
-    /** 取当前前台包名：无障碍事件只当触发器，实际值仍用 queryEvents 确认。
-     *  因为 launcher 的常驻浮层也会发 TYPE_WINDOW_STATE_CHANGED，包名是 launcher，
-     *  光信事件会被误判成「回到桌面」。 */
+    /** 取当前前台包名：无障碍在线时直接用它的实时值（事件源头已做窗口判断，
+     *  小弹窗不会污染）。轮询只在无障碍掉线时兜底，不再覆盖无障碍的结果。 */
     private String currentTop() {
+        if (TopWatcher.connected) {
+            return TopWatcher.topPkg;
+        }
         UsageStatsManager usm = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
         if (usm == null) {
-            return TopWatcher.connected ? TopWatcher.topPkg : topPkg;
+            return topPkg;
         }
         long now = System.currentTimeMillis();
         long from = topCheckedAt > 0 ? topCheckedAt - 1000 : now - 3600000L;
@@ -1368,11 +1382,13 @@ public class DashService extends Service {
                         p = e.getPackageName();
                     }
                 }
-                // 过滤自己：topPkg 只表示「非 ov.dash 的前台 app」，
+                // 过滤自己：topPkg 只表示「非 ov.dash 的前台 app」,
                 // 设置页要不要让开浮层由 Main.visible 单独决定
                 if (p != null && !getPackageName().equals(p)) {
                     if (!p.equals(topPkg)) {
                         Log.e(TAG, "top -> " + p);
+                        topSrc = "usage";
+                        topAt = now;
                     }
                     topPkg = p;
                 }

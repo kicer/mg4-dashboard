@@ -31,6 +31,20 @@ public class TopWatcher extends AccessibilityService {
     /** 服务实例：同进程直接调 click()，比 input 命令（1.2s）快得多。 */
     static volatile TopWatcher instance;
 
+    /* ---- 排查字段：/json 直接读，确认前台判定是否被换挡弹窗污染 ---- */
+    /** topPkg 的来源：a11y（事件接受） / init（启动初值）。 */
+    static volatile String topSrc = "init";
+    /** topPkg 最近一次更新时间戳。 */
+    static volatile long topAt;
+    /** 最近一次事件时的窗口快照 JSON（不带外层大括号），没有窗口列表时为 "[]"。 */
+    static volatile String topWins = "[]";
+    /** 最近一次被忽略的事件：pkg|cls|bounds，没有则为 ""。 */
+    static volatile String topLastRej = "";
+    /** 接受 / 忽略计数。 */
+    static volatile int topAccCnt, topRejCnt;
+    /** 窗口判定阈值：覆盖屏比例低于它视为小窗，不更新前台。 */
+    private static final float WIN_MIN_COVER = 0.8f;
+
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
@@ -62,14 +76,89 @@ public class TopWatcher extends AccessibilityService {
         if (getPackageName().equals(p)) {
             return;
         }
-        if (!p.equals(topPkg)) {
-            topPkg = p;
-            Log.e(TAG, "a11y top -> " + p + " / " + ev.getClassName());
+        String cls = ev.getClassName() == null ? "?" : ev.getClassName().toString();
+
+        /* ---- 窗口判断：只有「该包名拥有且获得焦点的应用窗口」才认可为前台。
+           换挡时 pilotview 影像、navi 引导条这类小窗也会发事件，不判大小
+           会把前台顶掉，主屏浮层被隐藏后回不来。 ---- */
+        String winDesc = "";          // 命中窗口的描述，日志用
+        boolean winFound = false;     // 主屏上是否找到了该包名的应用窗口
+        boolean accept = false;
+        try {
+            java.util.List<AccessibilityWindowInfo> wins = getWindows();
+            if (wins != null) {
+                /* 快照存给 /json：pkg|type|focused|bounds，最多 8 个 */
+                StringBuilder snap = new StringBuilder("[");
+                int n = 0;
+                for (AccessibilityWindowInfo w : wins) {
+                    if (n >= 8) break;
+                    /* AccessibilityWindowInfo.getPackageName() 在 Android 11 才有，
+                       车机 API 30 实际有，但为了保险还是从根节点拿；拿不到就当 "?" */
+                    String wp = "?";
+                    try {
+                        AccessibilityNodeInfo root = w.getRoot();
+                        if (root != null) {
+                            CharSequence rcs = root.getPackageName();
+                            if (rcs != null) wp = rcs.toString();
+                        }
+                    } catch (Throwable ignore) {}
+                    android.graphics.Rect b = new android.graphics.Rect();
+                    w.getBoundsInScreen(b);
+                    boolean focused = w.isFocused();
+                    int type = w.getType();
+                    if (n > 0) snap.append(',');
+                    snap.append("{\"pkg\":\"").append(wp).append("\",\"type\":").append(type)
+                            .append(",\"f\":").append(focused ? 1 : 0)
+                            .append(",\"d\":").append(w.getDisplayId())
+                            .append(",\"b\":[").append(b.left).append(',').append(b.top)
+                            .append(',').append(b.right).append(',').append(b.bottom).append("]}");
+                    n++;
+                    /* 只关心主屏（display 0）：副屏前台与浮层显隐无关（副屏常驻/隐藏单独管）。
+                       只认应用层窗口且获得焦点；浮层/输入法(type 2/4)不算 */
+                    if (!wp.equals(p) || type != AccessibilityWindowInfo.TYPE_APPLICATION || !focused
+                            || w.getDisplayId() != 0) {
+                        continue;
+                    }
+                    winFound = true;
+                    int area = Math.max(0, b.width()) * Math.max(0, b.height());
+                    android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                    int full = dm.widthPixels * dm.heightPixels;
+                    float cover = full > 0 ? (float) area / full : 0f;
+                    winDesc = b.width() + "x" + b.height() + " cover=" + (Math.round(cover * 100)) + "%";
+                    accept = cover >= WIN_MIN_COVER;
+                }
+                snap.append(']');
+                topWins = snap.toString();
+            }
+        } catch (Throwable t) {
+            winDesc = "err:" + t;
         }
-        /* 这两个字段只给 DashService 的 ACTION_MEDIA 日志用，事件里现成就有。
-           原来的 scanWindows() 靠 getWindows() 遍历 TYPE_APPLICATION 窗口，实测
-           连全屏铺上的多媒体 Activity 都识别不出来（accessibility 窗口列表里没有它），
-           所以删掉了。 */
+
+        if (!winFound) {
+            /* 主屏没有该包名的前台窗口：可能是副屏事件（launcher 退到副屏），
+               也可能是观察期拿不到窗口。前者必须忽略——否则主屏明明被 navi
+               占着，副屏 launcher 的事件却把主屏状态顶回桌面。观察期允许
+               放行，但打 no-win 标记，实测后再收紧。 */
+            accept = false;
+            winDesc = "no-win-on-main";
+            topRejCnt++;
+            topLastRej = p + "|" + cls + "|" + winDesc;
+            Log.e(TAG, "a11y ev pkg=" + p + " cls=" + cls + " → IGNORE " + winDesc);
+            fire();   // 快照/拒绝记录刷新即可，前台不变
+            return;
+        } else if (!accept) {
+            topRejCnt++;
+            topLastRej = p + "|" + cls + "|" + winDesc;
+            Log.e(TAG, "a11y ev pkg=" + p + " cls=" + cls + " → IGNORE " + winDesc);
+            fire();
+            return;
+        }
+        topAccCnt++;
+        topLastRej = "";
+        Log.e(TAG, "a11y ev pkg=" + p + " cls=" + cls + " → ACCEPT " + winDesc);
+        topPkg = p;
+        topSrc = "a11y";
+        topAt = System.currentTimeMillis();
         topAppPkg = p;
         hasAppWindow = !p.equals("com.zone.hmi.launcher");
         fire();
