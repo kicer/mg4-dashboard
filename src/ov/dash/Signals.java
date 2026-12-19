@@ -22,6 +22,34 @@ final class Signals {
 
     private static final String TAG = "OVDASH";
 
+    /** key 里的 pos 分隔符："SEAT_TEMPE,0" → flag=SEAT_TEMPE, pos=0 */
+    private static final char POS_SEP = ',';
+
+    /** 取 key 的原始 flag（逗号前）。没有逗号就返回原样。 */
+    private static String baseFlag(String key) {
+        if (key == null) {
+            return null;
+        }
+        int i = key.indexOf(POS_SEP);
+        return i < 0 ? key : key.substring(0, i);
+    }
+
+    /** 取 key 里的 pos。没有逗号或解析失败返回 null。 */
+    private static Integer posOf(String key) {
+        if (key == null) {
+            return null;
+        }
+        int i = key.indexOf(POS_SEP);
+        if (i < 0 || i + 1 >= key.length()) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(key.substring(i + 1));
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     static final String DESC_CORE = "com.zone.api.coreservice.ICoreServiceManager";
     static final String DESC_POOL = "com.zone.api.vehicle.IBinderPool";
     static final String DESC_BMS = "com.zone.api.vehicle.function.bms.IBmsService";
@@ -102,6 +130,21 @@ final class Signals {
                     data.readValue(null);           // mExtra
                     if (flag != null && val != null) {
                         cache.put(flag, val);
+                        /* 带 pos 的 key（如 SEAT_TEMPE,0）推送只给原始 flag，
+                           无法区分 pos，所以重新读一遍所有匹配该 flag 的 key */
+                        for (int i = 0; i < extraKeys.length; i++) {
+                            if (flag.equals(baseFlag(extraKeys[i])) && posOf(extraKeys[i]) != null) {
+                                IBinder b = svc(extraSvcs[i]);
+                                if (b == null) {
+                                    continue;
+                                }
+                                Object pv = readExtra(b, desc(extraSvcs[i]), flag,
+                                        posOf(extraKeys[i]), false);
+                                if (pv != null) {
+                                    cache.put(extraKeys[i], pv);
+                                }
+                            }
+                        }
                         pushCount.incrementAndGet();
                     }
                 }
@@ -159,8 +202,9 @@ final class Signals {
             l = new java.util.ArrayList<>();
             map.put(svcName, l);
         }
-        if (!l.contains(key)) {
-            l.add(key);
+        String flag = baseFlag(key);   // 订阅用原始 flag，逗号后的 pos 不发给服务端
+        if (!l.contains(flag)) {
+            l.add(flag);
         }
     }
 
@@ -172,7 +216,10 @@ final class Signals {
             if (b == null) {
                 continue;
             }
-            Object v = read(b, desc(extraSvcs[i]), extraKeys[i]);
+            Integer pos = posOf(extraKeys[i]);
+            Object v = pos == null
+                    ? read(b, desc(extraSvcs[i]), extraKeys[i])
+                    : readExtra(b, desc(extraSvcs[i]), baseFlag(extraKeys[i]), pos, false);
             if (v != null) {
                 cache.put(extraKeys[i], v);
                 n++;
@@ -187,7 +234,13 @@ final class Signals {
             return cache.get(key);
         }
         IBinder b = svc(svcName);
-        return b == null ? null : read(b, desc(svcName), key);
+        if (b == null) {
+            return null;
+        }
+        Integer pos = posOf(key);
+        return pos == null
+                ? read(b, desc(svcName), key)
+                : readExtra(b, desc(svcName), baseFlag(key), pos, false);
     }
 
     boolean bind(String pkg) {
@@ -238,7 +291,10 @@ final class Signals {
                         continue;
                     }
                     ks.add(line.substring(0, p).trim());
-                    ss.add(line.substring(p + 1).trim());
+                    /* 第 3 段是中文备注（可选），服务名取到下一个 | 为止 */
+                    String rest = line.substring(p + 1);
+                    int q = rest.indexOf('|');
+                    ss.add((q < 0 ? rest : rest.substring(0, q)).trim());
                 }
             } finally {
                 br.close();
@@ -276,7 +332,10 @@ final class Signals {
                 /* 一定要 Float.valueOf() 装箱：JSONObject 没有 put(String,float) 重载，
                  * 直接传 float 会被拓宽成 double 去匹配 put(String,double)，
                  * 存进去是 Double，输出就变成 88.9000015258789 了。 */
-                o.put(extraKeys[i], Float.valueOf(fv));
+                /* 字段名里的逗号换成下划线：keys.txt 用 "SEAT_TEMPE,0" 编码 pos，
+                   JSON 输出成 "SEAT_TEMPE_0"，前端取字段更方便 */
+                String outKey = extraKeys[i].replace(POS_SEP, '_');
+                o.put(outKey, Float.valueOf(fv));
             } catch (Throwable ignore) {
                 // 单个字段失败不影响其他
             }
@@ -399,11 +458,17 @@ final class Signals {
         StringBuilder sb = new StringBuilder();
         int hit = 0;
         for (String k : keys) {
+            /* key 可能是 "SEAT_TEMPE,0" 这种带 pos 的写法：拆成 flag + pos，
+               用 readExtra 带 extra 读；直接串传进去服务端不认，而且也没带 pos */
+            String flag = baseFlag(k);
+            Integer pos = posOf(k);
             for (int i = 0; i < N; i++) {
                 if (svcs[i] == null || descs[i] == null) {
                     continue;
                 }
-                Object v = read(svcs[i], descs[i], k);
+                Object v = pos == null
+                        ? read(svcs[i], descs[i], flag)
+                        : readExtra(svcs[i], descs[i], flag, pos, false);
                 if (v == null) {
                     continue;
                 }
@@ -669,6 +734,16 @@ final class Signals {
     }
 
     static Object read(IBinder svc, String desc, String key) {
+        return readExtra(svc, desc, key, null, false);
+    }
+
+    /**
+     * 读某个 flag，可带 hvac_position extra。
+     * pos=null 时和原 read() 完全一样；pos 非 null 时 extra 塞 {"hvac_position": pos}，
+     * 用于 SEAT_TEMPE / BLOWING_LEVEL 这类按主驾(0)/副驾(1)区分的字段。
+     * asInt=true 时用 Integer 占位（IntResult 用），否则 Float（FloatResult 用）。
+     */
+    static Object readExtra(IBinder svc, String desc, String key, Integer pos, boolean asInt) {
         if (svc == null) {
             return null;
         }
@@ -680,9 +755,17 @@ final class Signals {
             d.writeInt(1);
             d.writeInt(2000);
             d.writeString(null);
-            d.writeString("java.lang.Float");
-            d.writeValue(Float.valueOf(0f));
-            d.writeValue(null);
+            d.writeString(asInt
+                    ? "com.zone.api.vehicle.common.result.IntResult"
+                    : "com.zone.api.vehicle.common.result.FloatResult");
+            d.writeValue(asInt ? Integer.valueOf(0) : Float.valueOf(0f));
+            if (pos == null) {
+                d.writeValue(null);
+            } else {
+                java.util.HashMap<String, Object> extra = new java.util.HashMap<>();
+                extra.put("hvac_position", pos);
+                d.writeValue(extra);
+            }
             svc.transact(TX_READ, d, r, 0);
             r.readException();
             int ret = r.readInt();
@@ -695,6 +778,7 @@ final class Signals {
             r.readString();
             return r.readValue(Signals.class.getClassLoader());
         } catch (Throwable t) {
+            Log.e(TAG, "readExtra " + key + " pos=" + pos + " fail: " + t);
             return null;
         } finally {
             d.recycle();

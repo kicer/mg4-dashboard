@@ -130,7 +130,8 @@ var ACT = (function () {
 
     parts.push('_=' + Date.now());
     /* 走 dash 桥，不依赖 8090 HTTP */
-    try { dash.run(parts.join('&')); } catch (e) {}
+    /* 第二参 quiet：点击卡片要语音反馈，不发提示音 */
+    try { dash.run(parts.join('&'), true); } catch (e) {}
   }
 
   /** 把按钮组渲染到容器里。容器的样式由页面 CSS 决定。 */

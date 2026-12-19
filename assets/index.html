@@ -145,6 +145,8 @@
   .row{display:flex;align-items:baseline;gap:10px;padding:9px 0;border-bottom:1px solid #f4f4f7}
   .row:last-child{border-bottom:0}
   .row .k{flex:1;font-size:12.5px;color:#1c1c1e;word-break:break-all;line-height:1.35}
+  .row .k em{display:block;font-style:normal;font-size:11px;color:#8a8a90;margin-top:1px}
+  .row.zero .k em{color:#c5c5ca}
   .row .v{flex:0 0 auto;font:600 14.5px/1.2 ui-monospace,Menlo,monospace;color:#1c1c1e;
     text-align:right;max-width:45%;word-break:break-all}
   /* 无效值（0 / false / 空）：整体压灰，一眼跳过 */
@@ -301,6 +303,7 @@ var EXTRA = {
 var MOCK = /[?&]mock\b/.test(location.search);
 
 var CATS = null;
+var FIELD_NAMES = {};   /* key -> 中文名，来自 keys.txt 第 3 段；逗号 pos 在显示时换成下划线 */
 var curCat = 'bms';
 var data = null;
 var lastErr = '';
@@ -342,10 +345,18 @@ function initCats() {
         if (!line || line.charAt(0) === '#') return;
         var i = line.indexOf('|');
         if (i < 0) return;
-        var k = line.slice(0, i), s = line.slice(i + 1).trim();
+        var k = line.slice(0, i), rest = line.slice(i + 1);
+        var j = rest.indexOf('|');
+        var s = (j < 0 ? rest : rest.slice(0, j)).trim();   /* 服务名 */
+        var name = j < 0 ? '' : rest.slice(j + 1).trim();   /* 中文备注（可选） */
+        if (name) FIELD_NAMES[k.replace(/,/g, '_')] = name;
         (c[s] = c[s] || []).push(k);
       });
       Object.keys(EXTRA).forEach(function (s) { c[s] = EXTRA[s]; });
+      /* CATS 里存显示名（逗号→下划线），和 /json 的字段名一致 */
+      Object.keys(c).forEach(function (s) {
+        c[s] = c[s].map(function (k) { return k.replace(/,/g, '_'); });
+      });
       CATS = c;
       renderCats();
       renderList();
@@ -395,13 +406,14 @@ function renderList() {
     return;
   }
 
-  var q = document.getElementById('q').value.trim().toUpperCase();
+  var qRaw = document.getElementById('q').value.trim();
+  var q = qRaw.toUpperCase();
   var keys;
   if (q) {
     keys = [];
     ORDER.forEach(function (svc) {
       (CATS[svc] || []).forEach(function (k) {
-        if (k.toUpperCase().indexOf(q) >= 0) keys.push(k);
+        if (k.toUpperCase().indexOf(q) >= 0 || (FIELD_NAMES[k] || '').indexOf(qRaw) >= 0) keys.push(k);
       });
     });
   } else {
@@ -423,8 +435,10 @@ function renderList() {
   var html = '';
   function row(k) {
     var v = data[k], z = isZero(v);
+    var nm = FIELD_NAMES[k];   /* keys.txt 第 3 段的中文备注 */
     return '<div class="row' + (z ? ' zero' : '') + (v === true ? ' on' : '') + '">' +
-           '<span class="k">' + k + '</span><span class="v">' + fmt(v) + '</span></div>';
+           '<span class="k">' + k + (nm ? '<em>' + nm + '</em>' : '') +
+           '</span><span class="v">' + fmt(v) + '</span></div>';
   }
   live.forEach(function (k) { html += row(k); });
   zero.forEach(function (k) { html += row(k); });
