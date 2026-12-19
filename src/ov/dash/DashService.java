@@ -528,8 +528,10 @@ public class DashService extends Service {
         c.disp = d;
         c.lp = makeLp(s);
         buildWeb(c);
-        // onlyOnDesktop 的屏由 topChecker 决定何时挂上去，先加载不显示
-        if (!s.onlyOnDesktop || s.launcherPkg.equals(currentTop())) {
+        // onlyOnDesktop 的屏由 topChecker 决定何时挂上去，先加载不显示；
+        // top=null（还不知道前台）同 isOnDesktop() 一样按显示，不能因 equals(null) 就不挂
+        String top0 = currentTop();
+        if (!s.onlyOnDesktop || top0 == null || s.launcherPkg.equals(top0)) {
             try {
                 c.wm.addView(c.web, c.lp);
                 c.attached = true;
@@ -1442,7 +1444,9 @@ public class DashService extends Service {
                     for (ScreenCtx c : screens) {
                         /* onlyOnDesktop 跟桌面走；其余屏必须显式恢复，
                            否则被设置页隐藏后就回不来了（Main.visible 分支无条件藏 display 0） */
-                        setScreenVisible(c, c.cfg.onlyOnDesktop ? c.cfg.launcherPkg.equals(top) : true);
+                        /* top=null = 还不知道前台（a11y 刚连上、还没收到事件）——跟 isOnDesktop() 一样按显示处理，
+                           否则进程重启后停在桌面、没有窗口事件时浮层永远不出来 */
+                        setScreenVisible(c, c.cfg.onlyOnDesktop ? (top == null || c.cfg.launcherPkg.equals(top)) : true);
                     }
                 }
             } catch (Throwable t) {
