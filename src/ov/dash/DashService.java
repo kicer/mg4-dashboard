@@ -620,6 +620,53 @@ public class DashService extends Service {
             SteerKey.setJoystickConsume(on);
         }
 
+        /** 通用文件浏览桥：列 Download / U 盘 / SD 卡下的任意文件或目录（逐层，不限扩展名）。
+         *  path 为空时返回根目录列表；传入目录返回其内容（name/path/dir/size）。
+         *  只允许白名单根目录及其子路径，防止越界到系统目录。 */
+        @JavascriptInterface
+        public String listFiles(String path) {
+            try {
+                File[] roots = Paths.browseRoots(DashService.this);
+                JSONArray arr = new JSONArray();
+                File dir;
+                if (path == null || path.isEmpty()) {
+                    for (File r : roots) arr.put(fileObj(r, true));
+                    return arr.toString();
+                }
+                dir = new File(path).getCanonicalFile();
+                if (!Paths.inBrowseRoots(DashService.this, dir) || !dir.isDirectory()) {
+                    return "[]";
+                }
+                File[] fs = dir.listFiles();
+                if (fs == null) return "[]";
+                java.util.Arrays.sort(fs, new java.util.Comparator<File>() {
+                    @Override public int compare(File a, File b) {
+                        if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1;
+                        return a.getName().compareToIgnoreCase(b.getName());
+                    }
+                });
+                for (File f : fs) {
+                    if (arr.length() >= 300) break;   // 防止目录过大卡死页面
+                    arr.put(fileObj(f, f.isDirectory()));
+                }
+                return arr.toString();
+            } catch (Throwable t) {
+                Log.e(TAG, "listFiles fail: " + t);
+                return "[]";
+            }
+        }
+
+        private JSONObject fileObj(File f, boolean isDir) {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("name", f.getName());
+                o.put("path", f.getAbsolutePath());
+                o.put("dir", isDir);
+                o.put("size", isDir ? 0 : f.length());
+            } catch (Throwable ignore) {}
+            return o;
+        }
+
         /** 页面启动登记自定义配置卡片，回当前生效值（JSON）。 */
         @JavascriptInterface
         public String uiconfig(String schemaJson) {

@@ -233,6 +233,17 @@ public class Main extends Activity {
             }
         }
 
+        /** 扫描可选音频（车外喇叭用）：Download + U 盘里所有音频，按目录分组。 */
+        @JavascriptInterface
+        public String audioFiles() {
+            try {
+                return audioJson();
+            } catch (Throwable t) {
+                Log.e(TAG, "audioFiles fail: " + t);
+                return "[]";
+            }
+        }
+
         /** 扫描可选页面。可能读 U 盘，慢，单独给，让首屏先渲染。 */
         @JavascriptInterface
         public String pages() {
@@ -567,6 +578,54 @@ public class Main extends Activity {
             return new String(buf, 0, Math.max(n, 0), "UTF-8");
         } catch (Throwable t) {
             return "{}";
+        }
+    }
+
+    /** Download + U 盘里所有音频，按目录分组（仿 pagesJson，只改扩展名过滤）。 */
+    private String audioJson() {
+        JSONArray arr = new JSONArray();
+        for (File dir : Paths.scanDirs(this)) {
+            List<File> found = new ArrayList<>();
+            collectAudio(dir, found, 3);
+            Collections.sort(found, new Comparator<File>() {
+                @Override public int compare(File a, File b) {
+                    return a.getAbsolutePath().compareTo(b.getAbsolutePath());
+                }
+            });
+            String base = dir.getAbsolutePath();
+            for (File f : found) {
+                try {
+                    JSONObject o = new JSONObject();
+                    o.put("path", f.getAbsolutePath());
+                    o.put("name", f.getAbsolutePath().substring(base.length() + 1));
+                    o.put("dir", Paths.label(this, dir));
+                    o.put("size", f.length());
+                    arr.put(o);
+                } catch (Throwable ignore) {}
+            }
+        }
+        return arr.toString();
+    }
+
+    /** 递归收音频文件（wav/mp3/aac/m4a/flac/ogg），最多 maxDepth 层、封顶 300。 */
+    private void collectAudio(File dir, List<File> out, int maxDepth) {
+        if (dir == null || !dir.isDirectory() || out.size() >= 300) return;
+        File[] fs;
+        try { fs = dir.listFiles(); } catch (Throwable t) { return; }
+        if (fs == null) return;
+        for (File f : fs) {
+            if (out.size() >= 300) return;
+            String name = f.getName();
+            if (name.startsWith(".")) continue;
+            if (f.isDirectory()) {
+                if (maxDepth > 0) collectAudio(f, out, maxDepth - 1);
+            } else {
+                String n = name.toLowerCase();
+                if (n.endsWith(".wav") || n.endsWith(".mp3") || n.endsWith(".aac")
+                        || n.endsWith(".m4a") || n.endsWith(".flac") || n.endsWith(".ogg")) {
+                    out.add(f);
+                }
+            }
         }
     }
 

@@ -491,6 +491,7 @@
           <div class="row"><div class="k">R 档</div><div class="v"><input type="text" id="gv-r" placeholder="不播报"><button class="mini gv-play" data-k="R">播放</button></div></div>
           <div class="row"><div class="k">N 档</div><div class="v"><input type="text" id="gv-n" placeholder="不播报"><button class="mini gv-play" data-k="N">播放</button></div></div>
           <div class="row"><div class="k">驻车</div><div class="v"><input type="text" id="gv-parking" placeholder="不播报"><button class="mini gv-play" data-k="Parking">播放</button></div></div>
+          <div class="row"><div class="k">R档车外喇叭</div><div class="v"><button class="val page" id="gv-rfile">(未选择)</button><button class="mini" id="gv-rfile-play">试听</button></div></div>
         </div>
 
         <div class="box">
@@ -803,13 +804,13 @@ function switchTab(name) {
 }
 
 /* ---------- 底部抽屉 ---------- */
-function openSheet(title, cur, onPick) {
+function openSheet(title, cur, onPick, list) {
   document.getElementById('sheet-h').textContent = title;
   var b = document.getElementById('sheet-b');
   b.innerHTML = '';
 
   var seen = false, groups = {};
-  pages.forEach(function (p) {
+  (list || pages || []).forEach(function (p) {
     if (!groups[p.dir]) {
       groups[p.dir] = el('div');
       groups[p.dir].appendChild(el('div', 'sheet-g', p.dir));
@@ -1131,6 +1132,35 @@ function renderConfig() {
       }
     };
   }
+
+  /* R 档车外喇叭：选 U 盘/Download 里的音频（列表跟「页面」同款抽屉），试听走车外喇叭 */
+  var rfileBtn = document.getElementById('gv-rfile');
+  var rfilePlay = document.getElementById('gv-rfile-play');
+  var audioList = null;
+  function rfileSync() {
+    var p = cfg.trip.gearVoiceRFile || '';
+    rfileBtn.textContent = p ? cfgPath(p) : '(未选择)';
+    rfilePlay.style.display = p ? '' : 'none';
+  }
+  rfileSync();
+  rfileBtn.onclick = function () {
+    if (!window.dash || !dash.audioFiles) { toast('当前环境不支持文件列表', true); return; }
+    if (!audioList) {
+      try { audioList = JSON.parse(dash.audioFiles()); } catch (e) { audioList = []; }
+    }
+    if (!audioList.length) { toast('没找到音频文件（wav/mp3/aac/m4a/flac/ogg）', true); return; }
+    openSheet('选择 R 档车外喇叭音频', cfg.trip.gearVoiceRFile || '', function (path) {
+      cfg.trip.gearVoiceRFile = path;
+      rfileSync();
+      markDirty();
+    }, audioList);
+  };
+  rfilePlay.onclick = function () {
+    var p = cfg.trip.gearVoiceRFile;
+    if (!p) return;
+    if (typeof VOICE !== 'undefined' && VOICE.hornPlay) VOICE.hornPlay(p);
+    else toast('车外喇叭不可用，请先下载车机控制扩展插件', true);
+  };
 
   segFill('trip-store', [['internal', '内部存储'], ['usb', 'U 盘']],
     function () { return cfg.trip.storage; },
