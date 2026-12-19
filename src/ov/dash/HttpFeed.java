@@ -1192,17 +1192,30 @@ final class HttpFeed {
     /** 让 carcmd 播一句 TTS（8091 /say）。即发即忘，失败静默 —— 跟页面的 VOICE.say 等价。 */
     static void sayCarCmd(final String text) {
         if (text == null || text.isEmpty()) return;
+        try { carCmdGet("/say?text=" + URLEncoder.encode(text, "UTF-8")); }
+        catch (Throwable ignore) {}
+    }
+
+    /** 让 carcmd 用车外喇叭播 U 盘音频（8091 /cv?play=）。即发即忘，失败静默。 */
+    static void hornCarCmd(final String path) {
+        if (path == null || path.isEmpty()) return;
+        try { carCmdGet("/cv?play=" + URLEncoder.encode(path, "UTF-8")); }
+        catch (Throwable ignore) {}
+    }
+
+    /** 共用的即发即忘 GET（8091），失败静默；新线程发，不阻塞调用方。 */
+    private static void carCmdGet(final String pathAndQuery) {
         new Thread(new Runnable() {
             @Override public void run() {
                 HttpURLConnection conn = null;
                 try {
-                    URL url = new URL(CARCMD_BASE + "/say?text=" + URLEncoder.encode(text, "UTF-8"));
+                    URL url = new URL(CARCMD_BASE + pathAndQuery);
                     conn = (HttpURLConnection) url.openConnection();
                     conn.setConnectTimeout(600);
                     conn.setReadTimeout(1500);
                     conn.getResponseCode();
                 } catch (Throwable t) {
-                    Log.w(TAG, "sayCarCmd fail: " + t);
+                    Log.w(TAG, "carCmdGet fail: " + t);
                 } finally {
                     if (conn != null) try { conn.disconnect(); } catch (Throwable ignore) {}
                 }

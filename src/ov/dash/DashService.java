@@ -858,6 +858,7 @@ public class DashService extends Service {
         cfg.gearVoiceR = fresh.gearVoiceR;
         cfg.gearVoiceN = fresh.gearVoiceN;
         cfg.gearVoiceParking = fresh.gearVoiceParking;
+        cfg.gearVoiceRFile = fresh.gearVoiceRFile;   /* R 档车外喇叭：别漏，否则保存后内存里还是旧值 */
         if (tripChanged) {
             startTripStore();
         }
@@ -1040,7 +1041,11 @@ public class DashService extends Service {
         boolean hold = o.optInt("IAUTOHOLDSYSSTS", 0) == 1;
         if (gear != lastEvGear) {
             lastEvGear = gear;
-            if (!cfg.gearVoiceOn) return;
+            if (!cfg.gearVoiceOn) return;   /* 换挡语音总开关：车内文案 + 车外喇叭都受它管 */
+            /* R 档车外喇叭：进 R 且配了音频，跟车内 TTS 一起播（同受总开关限制） */
+            if (gear == 3 && cfg.gearVoiceRFile != null && !cfg.gearVoiceRFile.isEmpty()) {
+                HttpFeed.hornCarCmd(cfg.gearVoiceRFile);
+            }
             String text = gear == cfg.gearP ? cfg.gearVoiceP
                     : gear == 3 ? cfg.gearVoiceR
                     : gear == 4 ? cfg.gearVoiceN
