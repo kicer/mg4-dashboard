@@ -172,13 +172,6 @@ final class Updater {
         return true;
     }
 
-    /** live2d/model 下（含子目录）所有 *.model3.json 的绝对路径。 */
-    static String live2dModels() {
-        JSONArray a = new JSONArray();
-        collectModels(new File(LIVE2D_MODEL), a, 3);
-        return a.toString();
-    }
-
     private static void collectModels(File dir, JSONArray a, int depth) {
         File[] fs = dir.listFiles();
         if (fs == null) {
@@ -277,20 +270,6 @@ final class Updater {
         } catch (Throwable t) {
             return "";
         }
-    }
-
-    /** /sdcard/Download 下的 zip（设置页「从 zip 导入」用）。 */
-    static String live2dZips() {
-        JSONArray a = new JSONArray();
-        File[] fs = new File("/sdcard/Download").listFiles();
-        if (fs != null) {
-            for (File f : fs) {
-                if (f.isFile() && f.getName().toLowerCase().endsWith(".zip")) {
-                    a.put(f.getAbsolutePath());
-                }
-            }
-        }
-        return a.toString();
     }
 
     /** 把 zip 解到 dst，返回文件数。只允许落在 dst 内（防 zip slip）。 */

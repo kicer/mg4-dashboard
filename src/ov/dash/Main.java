@@ -192,6 +192,7 @@ public class Main extends Activity {
                 o.put("perm", Perms.state());
                 o.put("a11y", a11yOn());
                 o.put("ver", verName());
+                o.put("l2dModel", Updater.LIVE2D_MODEL);
                 o.put("config", readConfigText());
                 return o.toString();
             } catch (Throwable t) {
@@ -233,25 +234,16 @@ public class Main extends Activity {
             }
         }
 
-        /** 扫描可选文件：Download + U 盘，按目录分组。acceptCsv 是扩展名白名单（".wav,.mp3"），
-         *  空=不过滤（任意文件）。由页面 schema 的 file 项 accept 字段决定。 */
+        /** 扫描可选文件，按目录分组。
+         *  acceptCsv：扩展名白名单（".wav,.mp3"），空=不过滤任意文件；
+         *  baseDir：只扫这个目录（空=默认 Download + 数据目录 + U 盘）；
+         *  maxDepth：递归层数（空=3）。 */
         @JavascriptInterface
-        public String files(String acceptCsv) {
+        public String files(String acceptCsv, String baseDir, String maxDepth) {
             try {
-                return fileJson(acceptCsv);
+                return fileJson(acceptCsv, baseDir, maxDepth);
             } catch (Throwable t) {
                 Log.e(TAG, "files fail: " + t);
-                return "[]";
-            }
-        }
-
-        /** 扫描可选页面。可能读 U 盘，慢，单独给，让首屏先渲染。 */
-        @JavascriptInterface
-        public String pages() {
-            try {
-                return pagesJson();
-            } catch (Throwable t) {
-                Log.e(TAG, "pages fail: " + t);
                 return "[]";
             }
         }
@@ -477,18 +469,6 @@ public class Main extends Activity {
             return Updater.live2dStatus();
         }
 
-        /** live2d/model 下可选的模型 json（JSON 数组，绝对路径）。 */
-        @JavascriptInterface
-        public String live2dModels() {
-            return Updater.live2dModels();
-        }
-
-        /** /sdcard/Download 下的 zip（设置页「从 zip 导入」用）。 */
-        @JavascriptInterface
-        public String live2dZips() {
-            return Updater.live2dZips();
-        }
-
         /** 从 zip 导入模型：解到 live2d/model/<zip 名>/，返回其中的 model3.json 路径。 */
         @JavascriptInterface
         public String live2dImportZip(String zipPath) {
@@ -582,13 +562,23 @@ public class Main extends Activity {
         }
     }
 
-    /** Download + U 盘里的文件，按目录分组（仿 pagesJson）。acceptCsv 扩展名白名单，空=不过滤。 */
-    private String fileJson(String acceptCsv) {
+    /** Download + U 盘里的文件，按目录分组。acceptCsv 扩展名白名单，空=不过滤；
+     *  baseDir 非空时只扫那个目录；maxDepth 空=3。 */
+    private String fileJson(String acceptCsv, String baseDir, String maxDepthStr) {
         final String[] exts = parseExts(acceptCsv);
+        int depth = 3;
+        try {
+            if (maxDepthStr != null && !maxDepthStr.trim().isEmpty()) {
+                depth = Integer.parseInt(maxDepthStr.trim());
+            }
+        } catch (Throwable ignore) { }
+        if (depth < 0) depth = 0;
+        File[] dirs = (baseDir != null && !baseDir.isEmpty())
+                ? new File[]{new File(baseDir)} : Paths.scanDirs(this);
         JSONArray arr = new JSONArray();
-        for (File dir : Paths.scanDirs(this)) {
+        for (File dir : dirs) {
             List<File> found = new ArrayList<>();
-            collectFiles(dir, found, 3, exts);
+            collectFiles(dir, found, depth, exts);
             Collections.sort(found, new Comparator<File>() {
                 @Override public int compare(File a, File b) {
                     return a.getAbsolutePath().compareTo(b.getAbsolutePath());
@@ -641,70 +631,6 @@ public class Main extends Activity {
                 String n = name.toLowerCase();
                 for (String e : exts) {
                     if (n.endsWith(e)) { out.add(f); break; }
-                }
-            }
-        }
-    }
-
-    /** 两个目录下所有 html，按目录分组靠 dir 字段区分。 */
-    private String pagesJson() {
-        JSONArray arr = new JSONArray();
-        for (File dir : Paths.scanDirs(this)) {
-            List<File> found = new ArrayList<>();
-            collect(dir, found, 2);
-            Collections.sort(found, new Comparator<File>() {
-                @Override
-                public int compare(File a, File b) {
-                    return a.getAbsolutePath().compareTo(b.getAbsolutePath());
-                }
-            });
-            String base = dir.getAbsolutePath();
-            for (File f : found) {
-                try {
-                    JSONObject o = new JSONObject();
-                    o.put("path", f.getAbsolutePath());
-                    o.put("name", f.getAbsolutePath().substring(base.length() + 1));
-                    o.put("dir", Paths.label(this, dir));
-                    o.put("size", f.length());
-                    arr.put(o);
-                } catch (Throwable ignore) {
-                    // 单个文件出错不影响整个列表
-                }
-            }
-        }
-        return arr.toString();
-    }
-
-    /** 递归最多 maxDepth 层，跳过隐藏目录。U 盘里文件可能很多，封顶 300 个。 */
-    private void collect(File dir, List<File> out, int maxDepth) {
-        if (dir == null || !dir.isDirectory() || out.size() >= 300) {
-            return;
-        }
-        File[] fs;
-        try {
-            fs = dir.listFiles();
-        } catch (Throwable t) {
-            return;
-        }
-        if (fs == null) {
-            return;
-        }
-        for (File f : fs) {
-            if (out.size() >= 300) {
-                return;
-            }
-            String name = f.getName();
-            if (name.startsWith(".")) {
-                continue;
-            }
-            if (f.isDirectory()) {
-                if (maxDepth > 0) {
-                    collect(f, out, maxDepth - 1);
-                }
-            } else {
-                String n = name.toLowerCase();
-                if (n.endsWith(".html") || n.endsWith(".htm")) {
-                    out.add(f);
                 }
             }
         }

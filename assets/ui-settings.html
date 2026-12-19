@@ -1155,7 +1155,7 @@ function renderConfig() {
   rfileBtn.onclick = function () {
     if (!window.dash || !dash.files) { toast('当前环境不支持文件列表', true); return; }
     if (!audioList) {
-      try { audioList = JSON.parse(dash.files(R_FILE_ACCEPT)); } catch (e) { audioList = []; }
+      try { audioList = JSON.parse(dash.files(R_FILE_ACCEPT, '', '')); } catch (e) { audioList = []; }
     }
     if (!audioList.length) { toast('没找到音频文件（' + R_FILE_ACCEPT + '）', true); return; }
     openSheet('选择 R 档车外喇叭音频', cfg.trip.voiceRFile || '', function (path) {
@@ -1900,7 +1900,7 @@ function load() {
 
 function loadPages() {
   try {
-    pages = JSON.parse(dash.pages());
+    pages = JSON.parse(dash.files('.html,.htm', '', ''));
   } catch (e) {
     pages = [];
   }
@@ -2039,9 +2039,9 @@ function pickModel(p) {
 }
 
 function openModelSheet() {
-  if (!window.dash || !dash.live2dModels) { toast('预览环境不支持', true); return; }
+  if (!window.dash || !dash.files) { toast('预览环境不支持', true); return; }
   var list = [];
-  try { list = JSON.parse(dash.live2dModels()); } catch (e) { list = []; }
+  try { list = JSON.parse(dash.files('.model3.json', (info && info.l2dModel) || '', '6')); } catch (e) { list = []; }
   var cur = (cfg && cfg.live2d) || '';
   document.getElementById('sheet-h').textContent = '选择模型';
   var b = document.getElementById('sheet-b');
@@ -2051,22 +2051,22 @@ function openModelSheet() {
   off.onclick = function () { closeSheet(); pickModel(''); };
   b.appendChild(off);
   if (!list.length) {
-    b.appendChild(el('div', 'sheet-g', '/sdcard/Download/ov.dash/live2d/model'));
+    b.appendChild(el('div', 'sheet-g', '数据目录 live2d/model 或 U 盘'));
     b.appendChild(el('div', 'sheet-i', '没有找到 *.model3.json'));
   }
   list.forEach(function (p) {
-    var it = el('div', cur === p ? 'sheet-i on' : 'sheet-i', p.split('/').pop());
-    it.onclick = function () { closeSheet(); pickModel(p); };
+    var it = el('div', cur === p.path ? 'sheet-i on' : 'sheet-i', p.path.split('/').pop());
+    it.onclick = function () { closeSheet(); pickModel(p.path); };
     b.appendChild(it);
   });
-  /* /sdcard/Download 下的 zip：选了就解压导入 */
+  /* zip：选了就解压导入 */
   var zips = [];
-  try { zips = JSON.parse(dash.live2dZips()); } catch (e) { zips = []; }
+  try { zips = JSON.parse(dash.files('.zip', '', '')); } catch (e) { zips = []; }
   if (zips.length) {
-    b.appendChild(el('div', 'sheet-g', '从 zip 导入（/sdcard/Download）'));
+    b.appendChild(el('div', 'sheet-g', '从 zip 导入'));
     zips.forEach(function (p) {
-      var it = el('div', 'sheet-i', p.split('/').pop());
-      it.onclick = function () { closeSheet(); importZip(p); };
+      var it = el('div', 'sheet-i', p.path.split('/').pop());
+      it.onclick = function () { closeSheet(); importZip(p.path); };
       b.appendChild(it);
     });
   }
@@ -2245,7 +2245,7 @@ function ucRow(p, it) {
     fbtn.onclick = function () {
       if (!window.dash || !dash.files) { toast('当前环境不支持文件列表', true); return; }
       if (!fileList) {
-        try { fileList = JSON.parse(dash.files(accCsv)); } catch (e) { fileList = []; }
+        try { fileList = JSON.parse(dash.files(accCsv, '', '')); } catch (e) { fileList = []; }
       }
       if (!fileList.length) { toast(accCsv ? ('没找到匹配的文件（' + accCsv + '）') : '没找到文件', true); return; }
       openSheet('选择文件', cur || '', function (path) {
