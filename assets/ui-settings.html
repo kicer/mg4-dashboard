@@ -470,10 +470,6 @@
             <div class="v"><span class="seg" id="refresh"></span></div>
           </div>
           <div class="row">
-            <div class="k">长按阈值</div>
-            <div class="v inline"><input type="number" class="uc-in" id="instant-long-ms" style="min-width:120px;max-width:140px" min="200" max="5000" step="100"><span class="rnote">方向盘键长按判定时间（毫秒）</span></div>
-          </div>
-          <div class="row">
             <div class="k">触摸支持</div>
             <div class="v inline"><span id="overlay-click"></span><span class="rnote">开启后支持触摸，事件交悬浮窗处理</span></div>
           </div>
@@ -1060,15 +1056,6 @@ function renderConfig() {
     cfg.mediaCenterReset = v;
     markDirty();
   }));
-
-  /* 即时长按超时：方向盘键按住超过它立即触发（新增类型，不影响原逻辑） */
-  var ilm = document.getElementById('instant-long-ms');
-  if (cfg.instantLongMs === undefined) cfg.instantLongMs = 600;
-  ilm.value = cfg.instantLongMs;
-  ilm.oninput = function () {
-    var v = parseInt(ilm.value, 10);
-    if (v >= 200 && v <= 5000) { cfg.instantLongMs = v; markDirty(); }
-  };
 
   /* 换挡语音：改动只标脏，由底部「保存并应用」统一落盘 */
   if (!cfg.trip) cfg.trip = {};

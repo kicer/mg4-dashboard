@@ -368,7 +368,6 @@ public class DashService extends Service {
                 });
             }
         };
-        SteerKey.setInstantLongMs(cfg.instantLongMs);
         /* 歌词回调在 binder 线程，切回主线程再推 JS */
         MediaCenterReader.onLyricReady = new Runnable() {
             @Override
@@ -810,7 +809,6 @@ public class DashService extends Service {
         cfg = Config.load(cfgFile);
         Log.e(TAG, "reload config: refresh=" + cfg.refresh + " screens=" + cfg.screens.size());
         SteerKey.apply(cfg.steerEnabled, cfg.steerKeys);
-        SteerKey.setInstantLongMs(cfg.instantLongMs);
         /* 页面已在 onCreate 同步过，这里不再 copyMissingAssets()：
          * 88KB 的写会触发 FileObserver 再 loadScreen 一次，纯属浪费。 */
         buildScreens();
@@ -861,7 +859,6 @@ public class DashService extends Service {
         cfg.gearVoiceN = fresh.gearVoiceN;
         cfg.gearVoiceParking = fresh.gearVoiceParking;
         cfg.gearVoiceRFile = fresh.gearVoiceRFile;   /* R 档车外喇叭：别漏，否则保存后内存里还是旧值 */
-        cfg.instantLongMs = fresh.instantLongMs;
         if (tripChanged) {
             startTripStore();
         }
@@ -869,7 +866,6 @@ public class DashService extends Service {
         cfg.steerKeys.putAll(fresh.steerKeys);
         cfg.steerEnabled = fresh.steerEnabled;
         SteerKey.apply(fresh.steerEnabled, fresh.steerKeys);
-        SteerKey.setInstantLongMs(cfg.instantLongMs);
         Log.e(TAG, "light config: refresh=" + cfg.refresh
                 + " http=" + cfg.httpEnabled + ":" + cfg.httpPort);
     }
@@ -1109,7 +1105,7 @@ public class DashService extends Service {
         }
     }
 
-    /** 方向盘按键推给页面：type 2短按/3长按（系统抬手语义）+ 4即时长按（600ms 额外事件）。 */
+    /** 方向盘按键推给页面：type 2短按/3长按（抬手语义）+ 4长按（车厂补发的第二个 DOWN）。 */
     private void pushSteerKey(int code, int type) {
         String js = "window.onSteerKey&&window.onSteerKey(" + code + "," + type + ")";
         for (ScreenCtx c : screens) {

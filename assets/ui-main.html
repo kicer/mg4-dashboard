@@ -1085,9 +1085,9 @@ function runCmd(cmd, value) {
 }
 
 window.onSteerKey = function (code, type) {
-  /* type 由 Java 判定：2=短按 3=长按（系统抬手语义） 4=即时长按（600ms 额外事件，页面据此动作） */
+  /* type 由 Java 判定：2=短按 3=长按（抬手语义） 4=长按（车厂补发的第二个 DOWN，页面据此动作） */
 
-  /* 即时长按(type=4)：中键切空调模式 / ★键播对应车外音频 */
+  /* type=4（车厂长按）：中键切空调模式 / ★键播对应车外音频 */
   if (type === 4) {
     if (code === 514) {
       if (centerKeyMode === 'climate') {
