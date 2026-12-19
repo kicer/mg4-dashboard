@@ -48,10 +48,10 @@ final class Config {
     int gearD = 5;
     /** 换挡语音：档位变化时由页面播报的文本，空串 = 不播。 */
     boolean gearVoiceOn = false;
-    String gearVoiceP = "已锁定！";
+    String gearVoiceP = "已锁ding";
     String gearVoiceD = "出发啦！";
-    String gearVoiceR = "倒车请注意！";
-    String gearVoiceN = "休息一下～";
+    String gearVoiceR = "dao车请注意";
+    String gearVoiceN = "休息一下";
     String gearVoiceParking = "";
     /** 短于 minDur 秒且短于 minOdo 米的行程判为无效（挪车/试档），直接丢弃。 */
     int tripMinDur = 30;

@@ -723,8 +723,7 @@
 var info = null, cfg = null, pages = [];
 var DARK = !!(window.dash && dash.isDark && dash.isDark());
 if (DARK) document.documentElement.classList.add('dark');
-/* 换挡语音默认文案：配置里没有对应字段时用这些（不写进配置，留空就是用户清掉了） */
-var GVG = { voiceP: '已锁定！', voiceD: '出发啦！', voiceR: '倒车请注意！', voiceN: '休息一下～', voiceParking: '' };
+/* 换挡语音文案的默认值只在 Config.java（gearVoiceP/D/R/N/Parking）一处，页面直接读 config.json */
 var dirty = false;
 var tripMode = 'day', tripPage = 1, tripSize = 12, tripTotal = 0;
 /* 屏幕配置的快照：保存时比一下，没改屏幕就走轻量重载，别把曲线清掉 */
@@ -1069,7 +1068,7 @@ function renderConfig() {
   var gvOk = true;                       /* carcmd 在不在（装且运行） */
   [['gv-p', 'voiceP'], ['gv-d', 'voiceD'], ['gv-r', 'voiceR'], ['gv-n', 'voiceN'], ['gv-parking', 'voiceParking']].forEach(function (it) {
     var input = document.getElementById(it[0]);
-    input.value = cfg.trip[it[1]] != null ? cfg.trip[it[1]] : GVG[it[1]];
+    input.value = cfg.trip[it[1]] != null ? cfg.trip[it[1]] : '';
     gvBase[it[0].slice(3)] = input.value;
     input.oninput = function () {
       cfg.trip[it[1]] = input.value.trim();
