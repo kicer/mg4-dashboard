@@ -19,7 +19,8 @@ import java.util.List;
  *
  * 一个页面一份：{title, cards:[{title,tag,items:[...]}], values:{key:val}, ts}
  * 每个 item：{key,label,type,default,min,max,step,unit,options}
- *   type = range（滑块）/ number / text / switch / select
+ *   type = range（滑块）/ number / text / switch / select / file
+ *   file 可选 accept：[扩展名...]，由设置页传给 dash.files(acceptCsv) 过滤；不写=任意文件
  *
  * 接口（HttpFeed 转进来）：
  *   POST /uiconfig?page=<slot>      页面启动时登记 schema → 回当前生效值

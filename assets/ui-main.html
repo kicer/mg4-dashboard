@@ -1066,7 +1066,7 @@ function enterClimate() {
 }
 function exitClimate(silent) {
   climateMode = false;
-  cardTab = 'set';
+  /* 不切回「设置」tab：空调面板留着，调完可能还要再调，用户自己点 tab 切换 */
   try { dash.setJoystickConsume(false); } catch (e) {}
   if (climateTimer) { clearTimeout(climateTimer); climateTimer = null; }
   if (!silent && typeof VOICE !== 'undefined') VOICE.say('音乐模式已打开');
@@ -1424,8 +1424,10 @@ window.onData = function (d) {
       { key: 'wiperSteerKey', label: '切换雨刮间歇', type: 'select',
         options: [['off', '禁用'], ['left', '左键'], ['right', '右键']], default: 'left' },
       { key: 'leftStarLongAudio', label: '左★长按播放', type: 'file', default: '',
+        accept: ['.wav', '.mp3', '.aac', '.m4a', '.flac', '.ogg'],
         note: '长按左★键抬起时用车外喇叭播放（选 U 盘/Download 音频）' },
       { key: 'rightStarLongAudio', label: '右★长按播放', type: 'file', default: '',
+        accept: ['.wav', '.mp3', '.aac', '.m4a', '.flac', '.ogg'],
         note: '长按右★键抬起时用车外喇叭播放' }
     ] },
     { title: '空调控制', items: [

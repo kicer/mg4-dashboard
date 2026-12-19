@@ -112,10 +112,12 @@
   .gear-voice .gv-play{margin-left:12px;flex:0 0 auto;min-width:112px}
   .gear-voice .gv-play.hot{background:var(--danger);color:#fff;border-color:var(--danger)}
   .gear-voice .gv-play.hot:active{background:var(--danger2)}
-  /* R档车外喇叭：路径按钮像驻车输入框一样占满整行，超长省略；播放/清除固定右侧 */
-  .gear-voice .rfile-row{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;min-width:0}
-  .gear-voice #gv-rfile{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .gear-voice #gv-rfile-play,.gear-voice #gv-rfile-clear{flex:0 0 auto;margin-left:12px}
+  /* 文件选择行（换挡语音 R档车外喇叭 / 用户配置 file 项通用）：
+     路径按钮固定 360（可缩不溢出），播放/清空固定跟右侧不换行 */
+  .file-row{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;min-width:0}
+  .file-row > .val.page{flex:0 1 auto;min-width:0;width:360px;max-width:360px;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap}
+  .file-row > .mini{flex:0 0 auto;margin-left:12px}
 
   .row{display:flex;align-items:center;margin-bottom:22px}
   .row:last-child{margin-bottom:0}
@@ -495,7 +497,7 @@
           <div class="row"><div class="k">R 档</div><div class="v"><input type="text" id="gv-r" placeholder="不播报"><button class="mini gv-play" data-k="R">播放</button></div></div>
           <div class="row"><div class="k">N 档</div><div class="v"><input type="text" id="gv-n" placeholder="不播报"><button class="mini gv-play" data-k="N">播放</button></div></div>
           <div class="row"><div class="k">驻车</div><div class="v"><input type="text" id="gv-parking" placeholder="不播报"><button class="mini gv-play" data-k="Parking">播放</button></div></div>
-          <div class="row"><div class="k">R档车外喇叭</div><div class="v rfile-row"><button class="val page" id="gv-rfile">(未选择)</button><button class="mini" id="gv-rfile-play">播放</button><button class="mini" id="gv-rfile-clear">清空</button></div></div>
+          <div class="row"><div class="k">R档车外喇叭</div><div class="v file-row"><button class="val page" id="gv-rfile">(未选择)</button><button class="mini" id="gv-rfile-play">播放</button><button class="mini" id="gv-rfile-clear">清空</button></div></div>
         </div>
 
         <div class="box">
@@ -1149,12 +1151,13 @@ function renderConfig() {
     rfileClear.style.display = p ? '' : 'none';
   }
   rfileSync();
+  var R_FILE_ACCEPT = '.wav,.mp3,.aac,.m4a,.flac,.ogg';   /* R 档车外喇叭只选音频 */
   rfileBtn.onclick = function () {
-    if (!window.dash || !dash.audioFiles) { toast('当前环境不支持文件列表', true); return; }
+    if (!window.dash || !dash.files) { toast('当前环境不支持文件列表', true); return; }
     if (!audioList) {
-      try { audioList = JSON.parse(dash.audioFiles()); } catch (e) { audioList = []; }
+      try { audioList = JSON.parse(dash.files(R_FILE_ACCEPT)); } catch (e) { audioList = []; }
     }
-    if (!audioList.length) { toast('没找到音频文件（wav/mp3/aac/m4a/flac/ogg）', true); return; }
+    if (!audioList.length) { toast('没找到音频文件（' + R_FILE_ACCEPT + '）', true); return; }
     openSheet('选择 R 档车外喇叭音频', cfg.trip.voiceRFile || '', function (path) {
       cfg.trip.voiceRFile = path;
       rfileSync();
@@ -2229,23 +2232,27 @@ function ucRow(p, it) {
     });
     v.appendChild(seg);
   } else if (type === 'file') {
-    /* 选音频/文件：按钮显示相对名，点开同款底部抽屉（dash.audioFiles 列 Download/U盘） */
+    /* 选文件：按钮显示相对名，点开同款底部抽屉（dash.files 列 Download/U盘）。
+       it.accept 是扩展名白名单（数组或逗号串），不写=任意文件 —— 由 schema 声明方决定，这里不懂音频 */
+    v.className = 'v file-row';
+    var accRaw = it.accept || '';
+    var accCsv = typeof accRaw === 'string' ? accRaw : accRaw.join(',');
     var fbtn = el('button', 'val page', cur ? cfgPath(String(cur)) : '(未选择)');
     var fclear = el('button', 'mini', '清空');
     fclear.style.marginLeft = '12px';
     fclear.style.display = cur ? '' : 'none';
-    var audioList = null;
+    var fileList = null;
     fbtn.onclick = function () {
-      if (!window.dash || !dash.audioFiles) { toast('当前环境不支持文件列表', true); return; }
-      if (!audioList) {
-        try { audioList = JSON.parse(dash.audioFiles()); } catch (e) { audioList = []; }
+      if (!window.dash || !dash.files) { toast('当前环境不支持文件列表', true); return; }
+      if (!fileList) {
+        try { fileList = JSON.parse(dash.files(accCsv)); } catch (e) { fileList = []; }
       }
-      if (!audioList.length) { toast('没找到音频文件（wav/mp3/aac/m4a/flac/ogg）', true); return; }
+      if (!fileList.length) { toast(accCsv ? ('没找到匹配的文件（' + accCsv + '）') : '没找到文件', true); return; }
       openSheet('选择文件', cur || '', function (path) {
         ucSet(p, it, path);
         fbtn.textContent = cfgPath(path);
         fclear.style.display = '';
-      }, audioList);
+      }, fileList);
     };
     fclear.onclick = function () {
       ucSet(p, it, '');

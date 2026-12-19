@@ -233,13 +233,14 @@ public class Main extends Activity {
             }
         }
 
-        /** 扫描可选音频（车外喇叭用）：Download + U 盘里所有音频，按目录分组。 */
+        /** 扫描可选文件：Download + U 盘，按目录分组。acceptCsv 是扩展名白名单（".wav,.mp3"），
+         *  空=不过滤（任意文件）。由页面 schema 的 file 项 accept 字段决定。 */
         @JavascriptInterface
-        public String audioFiles() {
+        public String files(String acceptCsv) {
             try {
-                return audioJson();
+                return fileJson(acceptCsv);
             } catch (Throwable t) {
-                Log.e(TAG, "audioFiles fail: " + t);
+                Log.e(TAG, "files fail: " + t);
                 return "[]";
             }
         }
@@ -581,12 +582,13 @@ public class Main extends Activity {
         }
     }
 
-    /** Download + U 盘里所有音频，按目录分组（仿 pagesJson，只改扩展名过滤）。 */
-    private String audioJson() {
+    /** Download + U 盘里的文件，按目录分组（仿 pagesJson）。acceptCsv 扩展名白名单，空=不过滤。 */
+    private String fileJson(String acceptCsv) {
+        final String[] exts = parseExts(acceptCsv);
         JSONArray arr = new JSONArray();
         for (File dir : Paths.scanDirs(this)) {
             List<File> found = new ArrayList<>();
-            collectAudio(dir, found, 3);
+            collectFiles(dir, found, 3, exts);
             Collections.sort(found, new Comparator<File>() {
                 @Override public int compare(File a, File b) {
                     return a.getAbsolutePath().compareTo(b.getAbsolutePath());
@@ -607,8 +609,22 @@ public class Main extends Activity {
         return arr.toString();
     }
 
-    /** 递归收音频文件（wav/mp3/aac/m4a/flac/ogg），最多 maxDepth 层、封顶 300。 */
-    private void collectAudio(File dir, List<File> out, int maxDepth) {
+    /** acceptCsv → 小写扩展名数组（".wav,.mp3"）；空或空串返回 null 表示不过滤。 */
+    private static String[] parseExts(String acceptCsv) {
+        if (acceptCsv == null) return null;
+        String[] raw = acceptCsv.split(",");
+        List<String> out = new ArrayList<>();
+        for (String x : raw) {
+            String e = x.trim().toLowerCase();
+            if (e.isEmpty()) continue;
+            if (e.charAt(0) != '.') e = "." + e;
+            out.add(e);
+        }
+        return out.isEmpty() ? null : out.toArray(new String[0]);
+    }
+
+    /** 递归收文件，最多 maxDepth 层、封顶 300。exts=null 不过滤扩展名。 */
+    private void collectFiles(File dir, List<File> out, int maxDepth, String[] exts) {
         if (dir == null || !dir.isDirectory() || out.size() >= 300) return;
         File[] fs;
         try { fs = dir.listFiles(); } catch (Throwable t) { return; }
@@ -618,12 +634,13 @@ public class Main extends Activity {
             String name = f.getName();
             if (name.startsWith(".")) continue;
             if (f.isDirectory()) {
-                if (maxDepth > 0) collectAudio(f, out, maxDepth - 1);
+                if (maxDepth > 0) collectFiles(f, out, maxDepth - 1, exts);
+            } else if (exts == null) {
+                out.add(f);
             } else {
                 String n = name.toLowerCase();
-                if (n.endsWith(".wav") || n.endsWith(".mp3") || n.endsWith(".aac")
-                        || n.endsWith(".m4a") || n.endsWith(".flac") || n.endsWith(".ogg")) {
-                    out.add(f);
+                for (String e : exts) {
+                    if (n.endsWith(e)) { out.add(f); break; }
                 }
             }
         }
