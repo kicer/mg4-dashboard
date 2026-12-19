@@ -1391,12 +1391,18 @@ EVT.hold = function (e) {
         if (hit.key === 'wirelesscharging') val = !swCharge;
         else if (hit.key === 'winlock') val = !swLockWin;
         optimistic(hit);
-        ACT.fire(hit.key, hit.idx, val);
-        /* 手动点卡片也给语音反馈（无线充电 / 雨刮档位） */
+        var resp = ACT.fire(hit.key, hit.idx, val);
+        /* 手动点卡片也给语音反馈（无线充电 / 雨刮档位 / 锁车关窗） */
         if (typeof VOICE !== 'undefined') {
           if (hit.key === 'wirelesscharging') VOICE.say('无线充电' + (val ? '已打开' : '已关闭'));
           else if (hit.key === 'wiper') VOICE.say('雨刮档位' + ['低', '标准', '高', '极高'][hit.idx]);
           else if (hit.key === 'winlock') VOICE.say('锁车自动关窗' + (val ? '已打开' : '已关闭'));
+          else if (hit.key === 'light') {
+            /* 车灯：用后端返回的 reply 播报真实结果 */
+            var rep = null;
+            try { rep = JSON.parse(resp).reply; } catch (e) {}
+            VOICE.say(rep || '车灯' + ACT.reg.light.opt[hit.idx]);
+          }
         }
       }
       settle = 60;
