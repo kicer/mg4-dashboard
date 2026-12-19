@@ -78,16 +78,17 @@ public class TopWatcher extends AccessibilityService {
         }
         String cls = ev.getClassName() == null ? "?" : ev.getClassName().toString();
 
-        /* ---- 窗口判断：只有「该包名拥有且获得焦点的应用窗口」才认可为前台。
-           换挡时 pilotview 影像、navi 引导条这类小窗也会发事件，不判大小
-           会把前台顶掉，主屏浮层被隐藏后回不来。 ---- */
-        String winDesc = "";          // 命中窗口的描述，日志用
-        boolean winFound = false;     // 主屏上是否找到了该包名的应用窗口
-        boolean accept = false;
+        /* ---- 事件触发 + 查询当下状态：不看事件包名，直接找「主屏当前前台」。
+           找主屏(display 0)上 type=应用窗口 且获得焦点的窗口：
+           └ 找到 → 它就是前台；包名读得出来就用它，读不出来("?")用事件包名兜底
+           └ 没找到 → 主屏没有前台应用窗口（副屏事件/幻影事件/浮层过渡）→ topPkg=null
+           事件包名 p 只用于日志。 ---- */
+        String winDesc = "";
+        String found = null;         // 主屏前台窗口包名，读不到时为 null
         try {
             java.util.List<AccessibilityWindowInfo> wins = getWindows();
             if (wins != null) {
-                /* 快照存给 /json：pkg|type|focused|bounds，最多 8 个 */
+                /* 快照存给 /json：pkg|type|focused|displayId|bounds，最多 8 个 */
                 StringBuilder snap = new StringBuilder("[");
                 int n = 0;
                 for (AccessibilityWindowInfo w : wins) {
@@ -113,19 +114,20 @@ public class TopWatcher extends AccessibilityService {
                             .append(",\"b\":[").append(b.left).append(',').append(b.top)
                             .append(',').append(b.right).append(',').append(b.bottom).append("]}");
                     n++;
-                    /* 只关心主屏（display 0）：副屏前台与浮层显隐无关（副屏常驻/隐藏单独管）。
-                       只认应用层窗口且获得焦点；浮层/输入法(type 2/4)不算 */
-                    if (!wp.equals(p) || type != AccessibilityWindowInfo.TYPE_APPLICATION || !focused
+                    /* 前台判定：主屏 + 应用窗口 + 持有焦点。包名读不出来("?")时
+                       用事件包名兜底 —— 窗口本身是最可靠的事实。 */
+                    if (type != AccessibilityWindowInfo.TYPE_APPLICATION || !focused
                             || w.getDisplayId() != 0) {
                         continue;
                     }
-                    winFound = true;
                     int area = Math.max(0, b.width()) * Math.max(0, b.height());
                     android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
                     int full = dm.widthPixels * dm.heightPixels;
                     float cover = full > 0 ? (float) area / full : 0f;
                     winDesc = b.width() + "x" + b.height() + " cover=" + (Math.round(cover * 100)) + "%";
-                    accept = cover >= WIN_MIN_COVER;
+                    if (cover >= WIN_MIN_COVER) {
+                        found = "?".equals(wp) ? p : wp;
+                    }
                 }
                 snap.append(']');
                 topWins = snap.toString();
@@ -134,34 +136,62 @@ public class TopWatcher extends AccessibilityService {
             winDesc = "err:" + t;
         }
 
-        if (!winFound) {
-            /* 主屏没有该包名的前台窗口：可能是副屏事件（launcher 退到副屏），
-               也可能是观察期拿不到窗口。前者必须忽略——否则主屏明明被 navi
-               占着，副屏 launcher 的事件却把主屏状态顶回桌面。观察期允许
-               放行，但打 no-win 标记，实测后再收紧。 */
-            accept = false;
-            winDesc = "no-win-on-main";
+        if (found == null) {
+            /* 主屏当前没有前台应用窗口：副屏事件/幻影事件/浮层过渡，全部归为「未知」。
+               topPkg 置 null —— isOnDesktop 对 null 显示（默认态），不猜测不沿用旧值。 */
+            winDesc = winDesc.isEmpty() ? "no-fg" : winDesc;
             topRejCnt++;
             topLastRej = p + "|" + cls + "|" + winDesc;
-            Log.e(TAG, "a11y ev pkg=" + p + " cls=" + cls + " → IGNORE " + winDesc);
-            fire();   // 快照/拒绝记录刷新即可，前台不变
-            return;
-        } else if (!accept) {
-            topRejCnt++;
-            topLastRej = p + "|" + cls + "|" + winDesc;
-            Log.e(TAG, "a11y ev pkg=" + p + " cls=" + cls + " → IGNORE " + winDesc);
+            Log.e(TAG, "a11y ev pkg=" + p + " cls=" + cls + " → NO-FG " + winDesc);
+            if (topPkg != null) {
+                topPkg = null;
+                topAt = System.currentTimeMillis();
+            }
             fire();
             return;
         }
         topAccCnt++;
         topLastRej = "";
         Log.e(TAG, "a11y ev pkg=" + p + " cls=" + cls + " → ACCEPT " + winDesc);
-        topPkg = p;
+        topPkg = found;
         topSrc = "a11y";
         topAt = System.currentTimeMillis();
-        topAppPkg = p;
-        hasAppWindow = !p.equals("com.zone.hmi.launcher");
+        topAppPkg = found;
+        hasAppWindow = !found.equals("com.zone.hmi.launcher");
         fire();
+    }
+
+    /** 主屏当前 focused 应用窗口的包名；读不出/不存在时返回 null。
+     *  供 DashService 判断设置页 Activity 是否真的在前台（reboot 可能恢复
+     *  它的 task 却不显示，visible=true 但焦点不在它身上）。 */
+    static String mainFocusedApp() {
+        TopWatcher inst = instance;
+        if (inst == null || !connected) {
+            return null;
+        }
+        try {
+            java.util.List<AccessibilityWindowInfo> wins = inst.getWindows();
+            if (wins == null) {
+                return null;
+            }
+            for (AccessibilityWindowInfo w : wins) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION || !w.isFocused()
+                        || w.getDisplayId() != 0) {
+                    continue;
+                }
+                try {
+                    AccessibilityNodeInfo root = w.getRoot();
+                    if (root != null) {
+                        CharSequence rcs = root.getPackageName();
+                        if (rcs != null) {
+                            return rcs.toString();
+                        }
+                    }
+                } catch (Throwable ignore) {}
+                return "?";
+            }
+        } catch (Throwable ignore) {}
+        return null;
     }
 
     /**

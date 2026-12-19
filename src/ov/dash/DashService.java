@@ -257,7 +257,7 @@ public class DashService extends Service {
                         + " | appWindow=" + TopWatcher.hasAppWindow
                         + " | appPkg=" + TopWatcher.topAppPkg
                         + " || onDesktop=" + isOnDesktop()
-                        + " | fgApp=" + topPkg
+                        + " | fgApp=" + currentTop()
                         + " | pushCount=" + Signals.pushCount.get());
             }
         }
@@ -400,6 +400,9 @@ public class DashService extends Service {
         bgHandler = new Handler(bgThread.getLooper());
         bgHandler.post(loop);
         Log.e(TAG, "service ready dir=" + baseDir);
+        /* 无障碍连上前先跑一次判定：reboot 后没有事件时 topChecker 不会被执行，
+           主屏浮层停在初始隐藏态，直到第一次事件才被拉起。 */
+        handler.post(topChecker);
     }
 
     @Override
@@ -1343,11 +1346,12 @@ public class DashService extends Service {
     /** topPkg 最近一次更新时间戳。 */
     private long topAt;
 
-    /** 当前是否在桌面。取配置里第一个 onlyOnDesktop 屏的 launcherPkg 作为基准。 */
+    /** 当前是否在桌面。取配置里第一个 onlyOnDesktop 屏的 launcherPkg 作为基准。
+     *  三态：topPkg=null（未知，如开机后无切换）→ 显示；= launcher → 显示；其他 → 隐藏。 */
     private boolean isOnDesktop() {
         String top = currentTop();
         if (top == null) {
-            return false;
+            return true;   // 未知即显示：只有明确「前台是其他全屏 app」才隐藏
         }
         for (Config.Screen s : cfg.screens) {
             if (s.onlyOnDesktop && s.launcherPkg != null) {
@@ -1355,6 +1359,21 @@ public class DashService extends Service {
             }
         }
         return "com.zone.hmi.launcher".equals(top);
+    }
+
+    /** 主屏当前 focused 的应用窗口是不是 pkg（ov.dash.Main 那个 Activity）。
+     *  reboot 可能恢复 Main 的 task 却不显示它：visible=true 但焦点不在它身上，
+     *  这时不能让开，否则浮层被藏到有人打开设置页才回来。 */
+    private boolean isMainFocused(String pkg) {
+        if (!TopWatcher.connected) {
+            return false;   // 无障碍掉线时无法确认，宁可走 else 分支的正常判定
+        }
+        try {
+            return pkg.equals(TopWatcher.mainFocusedApp());
+        } catch (Throwable t) {
+            Log.e(TAG, "isMainFocused fail: " + t);
+            return false;
+        }
     }
 
     /** 取当前前台包名：无障碍在线时直接用它的实时值（事件源头已做窗口判断，
@@ -1416,8 +1435,10 @@ public class DashService extends Service {
         public void run() {
             handler.removeCallbacks(this);   // 防止重复排队
             try {
-                if (Main.visible) {
-                    // 设置页自己在前台，主屏浮层直接让开，不看前台包名
+                if (Main.visible && isMainFocused(getPackageName())) {
+                    // 设置页真的在前台（主屏 focused 应用窗口就是 ov.dash.Main），浮层让开。
+                    // reboot 可能恢复 Main 的 task 却不显示它：visible=true 但窗口不在前台，
+                    // 这时不能让开，否则浮层被藏到有人打开设置页才回来。
                     for (ScreenCtx c : screens) {
                         if (c.cfg.display == 0) {
                             setScreenVisible(c, false);
@@ -1457,7 +1478,7 @@ public class DashService extends Service {
                     c.web.onResume();
                 }
                 c.attached = true;
-                Log.e(TAG, "display=" + c.cfg.display + " attached top=" + topPkg);
+                Log.e(TAG, "display=" + c.cfg.display + " attached top=" + currentTop());
             } catch (Throwable t) {
                 Log.e(TAG, "show display=" + c.cfg.display + " fail: " + t);
             }
@@ -1475,7 +1496,7 @@ public class DashService extends Service {
                 // ignore
             }
             c.attached = false;
-            Log.e(TAG, "display=" + c.cfg.display + " hidden top=" + topPkg);
+            Log.e(TAG, "display=" + c.cfg.display + " hidden top=" + currentTop());
         }
     }
 
