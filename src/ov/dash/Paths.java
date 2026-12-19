@@ -139,4 +139,40 @@ final class Paths {
         }
         return dir.getName();
     }
+
+    /** 文件桥允许访问的根目录：Download + 所有外接卷（U 盘/SD 卡），不含内置私有目录。
+     *  逐层浏览只在这些根之内进行，防止 ../../ 越界到系统目录。 */
+    static File[] browseRoots(Context c) {
+        List<File> out = new ArrayList<>();
+        out.add(new File("/sdcard/Download"));
+        File usb = usbRoot(c);
+        if (usb != null && !out.contains(usb)) {
+            out.add(usb);
+        }
+        // usbRoot 只取第一个外接卷；这里把全部卷也纳入（多 U 盘 / SD 卡场景）
+        try {
+            StorageManager sm = (StorageManager) c.getSystemService(Context.STORAGE_SERVICE);
+            if (sm != null) {
+                for (StorageVolume v : sm.getStorageVolumes()) {
+                    File dir = v.getDirectory();
+                    if (dir == null || dir.getAbsolutePath().startsWith("/storage/emulated")) continue;
+                    if (!out.contains(dir)) out.add(dir);
+                }
+            }
+        } catch (Throwable ignore) {
+            // 拿不到卷列表就只用 usbRoot
+        }
+        return out.toArray(new File[0]);
+    }
+
+    /** path 是否落在允许浏览的根目录内（含根本身）；用于文件桥的白名单校验。 */
+    static boolean inBrowseRoots(Context c, File path) {
+        if (path == null) return false;
+        String p = path.getAbsolutePath();
+        for (File root : browseRoots(c)) {
+            String r = root.getAbsolutePath();
+            if (p.equals(r) || p.startsWith(r + "/")) return true;
+        }
+        return false;
+    }
 }

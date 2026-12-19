@@ -2,6 +2,8 @@
  *
  *   VOICE.say('已切换到运动模式')   车机 TTS 播报（即发即忘）
  *   VOICE.sayStop()                停止播报
+ *   VOICE.hornPlay('/storage/01C5-7ADB/车外音/测试1.wav', loop)  车外喇叭播 U 盘音频
+ *   VOICE.hornStop()               停掉车外喇叭
  *   VOICE.voiceOn(fn)              订阅语音事件；fn({seq,ts,tag,text,verdict,domain,semantic})
  *   VOICE.voiceOff(fn)             取消订阅
  *   VOICE.start()                  开 SSE 长连接（幂等；断线 EventSource 自动重连）
@@ -43,6 +45,21 @@ var VOICE = (function () {
     fetch(BASE + '/say?stop=1').catch(function () {});
   }
 
+  /** 车外喇叭播 U 盘音频：path=绝对路径；loop=true 循环；cb(ok) 可选（即发即忘时不传） */
+  function hornPlay(path, loop, cb) {
+    if (!path) return;
+    var url = BASE + '/cv?play=' + encodeURIComponent(path) + (loop ? '&loop=1' : '');
+    if (typeof cb !== 'function') { fetch(url).catch(function () {}); return; }
+    fetch(url).then(function (r) { return r.json(); })
+      .then(function (j) { cb(!!(j && j.ok)); })
+      .catch(function () { cb(false); });
+  }
+
+  /** 停掉正在播的车外音频 */
+  function hornStop() {
+    fetch(BASE + '/cv?stop=1').catch(function () {});
+  }
+
   function voiceOn(fn) {
     if (typeof fn === 'function') cbs.push(fn);
   }
@@ -68,6 +85,8 @@ var VOICE = (function () {
 
   function state() { return conn; }
 
-  return { say: say, synth: synth, ping: ping, sayStop: sayStop, voiceOn: voiceOn, voiceOff: voiceOff,
+  return { say: say, synth: synth, ping: ping, sayStop: sayStop,
+           hornPlay: hornPlay, hornStop: hornStop,
+           voiceOn: voiceOn, voiceOff: voiceOff,
            start: start, state: state };
 })();

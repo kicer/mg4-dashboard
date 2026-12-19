@@ -53,6 +53,8 @@ final class Config {
     String gearVoiceR = "dao车请注意";
     String gearVoiceN = "休息一下";
     String gearVoiceParking = "";
+    /** R 档车外喇叭：档位进 R 时用 carcmd 车外喇叭播这个文件（绝对路径，空=不播）。 */
+    String gearVoiceRFile = "";
     /** 短于 minDur 秒且短于 minOdo 米的行程判为无效（挪车/试档），直接丢弃。 */
     int tripMinDur = 30;
     int tripMinOdo = 100;
@@ -159,6 +161,7 @@ final class Config {
             c.gearVoiceR = tr.optString("voiceR", c.gearVoiceR);
             c.gearVoiceN = tr.optString("voiceN", c.gearVoiceN);
             c.gearVoiceParking = tr.optString("voiceParking", c.gearVoiceParking);
+            c.gearVoiceRFile = tr.optString("voiceRFile", c.gearVoiceRFile);
             c.tripMinDur = tr.optInt("minDur", c.tripMinDur);
             c.tripMinOdo = tr.optInt("minOdo", c.tripMinOdo);
         }
@@ -217,6 +220,7 @@ final class Config {
             tr.put("voiceR", gearVoiceR == null ? "" : gearVoiceR);
             tr.put("voiceN", gearVoiceN == null ? "" : gearVoiceN);
             tr.put("voiceParking", gearVoiceParking == null ? "" : gearVoiceParking);
+            tr.put("voiceRFile", gearVoiceRFile == null ? "" : gearVoiceRFile);
             tr.put("minDur", tripMinDur);
             tr.put("minOdo", tripMinOdo);
             o.put("trip", tr);
