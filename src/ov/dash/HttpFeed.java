@@ -1189,6 +1189,27 @@ final class HttpFeed {
         }
     }
 
+    /** 让 carcmd 播一句 TTS（8091 /say）。即发即忘，失败静默 —— 跟页面的 VOICE.say 等价。 */
+    static void sayCarCmd(final String text) {
+        if (text == null || text.isEmpty()) return;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                HttpURLConnection conn = null;
+                try {
+                    URL url = new URL(CARCMD_BASE + "/say?text=" + URLEncoder.encode(text, "UTF-8"));
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setConnectTimeout(600);
+                    conn.setReadTimeout(1500);
+                    conn.getResponseCode();
+                } catch (Throwable t) {
+                    Log.w(TAG, "sayCarCmd fail: " + t);
+                } finally {
+                    if (conn != null) try { conn.disconnect(); } catch (Throwable ignore) {}
+                }
+            }
+        }).start();
+    }
+
     /** 转发命令到 CarCmd（CARCMD_BASE）。carcmd 不在/超时一律快速返回，绝不影响 8090 其他接口。 */
     private static String forwardToCarCmd(String query) {
         HttpURLConnection conn = null;

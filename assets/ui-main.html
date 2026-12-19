@@ -1278,20 +1278,8 @@ window.onData = function (d) {
   }
 };
 
-/* ---- 换挡语音：第一个事件消费者 ----
-   文案由 Java 在事件 payload 里带上当时的 cfg 快照，页面不存状态。
-   GEAR 顺序编码：P=2 R=3 N=4 D=5；hold = 进入自动驻车那一瞬（IAUTOHOLDSYSSTS 0->1）。 */
-EVT.gear = function (e) {
-  if (!e.v || !e.v.on) return;
-  var map = { 2: e.v.P, 3: e.v.R, 4: e.v.N, 5: e.v.D };
-  var text = map[e.gear] || '';
-  if (text && typeof VOICE !== 'undefined') VOICE.say(text);
-};
-EVT.hold = function (e) {
-  if (!e.on || !e.v || !e.v.on || !e.v.Parking) return;
-  if (typeof VOICE !== 'undefined') VOICE.say(e.v.Parking);
-};
-
+/* ---- 换挡语音已搬去 Java（DashService.checkEvent → carcmd /say）；
+   这里 EVT 事件表当前没有消费者，通道留着备用。 ---- */
 
 /* ---- 触摸：卡片命中优先，剩下的交给宠物（拖动/点击在 pet.js 里）---- */
 (function () {
@@ -1430,13 +1418,13 @@ EVT.hold = function (e) {
   /* ---- 用户配置：启动时登记可调项（走 dash 桥，不依赖 HTTP）；
          设置页保存后车机回调 window.onConfig(values) 即时生效 ---- */
   var UC_CARDS = [
-    { title: '外观', items: [
+    { title: '基础设置', items: [
       { key: 'cardOpacity', label: '卡片透明度', type: 'range', min: 20, max: 100, step: 1,
-        default: 82, unit: '%' }
-    ] },
-    { title: '自定义按键', items: [
+        default: 82, unit: '%' },
       { key: 'wiperSteerKey', label: '切换雨刮间歇', type: 'select',
-        options: [['off', '禁用'], ['left', '左键'], ['right', '右键']], default: 'left' },
+        options: [['off', '禁用'], ['left', '左键'], ['right', '右键']], default: 'left' }
+    ] },
+    { title: '空调控制', items: [
       { key: 'centerKeyMode', label: '右侧摇杆中键', type: 'select',
         options: [['music', '仅音乐'], ['climate', '长按空调']], default: 'climate',
         note: '仅音乐：中键只控制播放/暂停；长按空调：长按进入空调控制模式' },

@@ -983,34 +983,27 @@ public class DashService extends Service {
         }
     }
 
-    /** 换挡语音文案快照，塞进事件 payload（v 字段）。页面自己决定播不播。 */
-    private String voiceSnapshot() {
-        return "{on:" + cfg.gearVoiceOn
-                + ",P:" + JSONObject.quote(cfg.gearVoiceP == null ? "" : cfg.gearVoiceP)
-                + ",D:" + JSONObject.quote(cfg.gearVoiceD == null ? "" : cfg.gearVoiceD)
-                + ",R:" + JSONObject.quote(cfg.gearVoiceR == null ? "" : cfg.gearVoiceR)
-                + ",N:" + JSONObject.quote(cfg.gearVoiceN == null ? "" : cfg.gearVoiceN)
-                + ",Parking:" + JSONObject.quote(cfg.gearVoiceParking == null ? "" : cfg.gearVoiceParking) + "}";
-    }
-
-    /** 档位 / 自动驻车状态变化 → 立即推 onEvent。后台线程调用，不带业务判定。 */
+    /** 换挡语音：档位 / 自动驻车变化 → 直接让 carcmd TTS 播，不经过页面（配置在 ui-settings）。
+     *  1Hz 采集线程调用；HTTP 异步发，不阻塞采集。GEAR 编码：P=2 R=3 N=4 D=5。 */
     private void checkEvent(JSONObject o) {
         if (o == null) return;
         int gear = o.optInt("GEAR", -999);
         boolean hold = o.optInt("IAUTOHOLDSYSSTS", 0) == 1;
-        final String js;
         if (gear != lastEvGear) {
             lastEvGear = gear;
-            js = "{type:\"gear\",gear:" + gear + ",v:" + voiceSnapshot() + "}";
+            if (!cfg.gearVoiceOn) return;
+            String text = gear == cfg.gearP ? cfg.gearVoiceP
+                    : gear == 3 ? cfg.gearVoiceR
+                    : gear == 4 ? cfg.gearVoiceN
+                    : gear == cfg.gearD ? cfg.gearVoiceD : null;
+            if (text != null && !text.isEmpty()) HttpFeed.sayCarCmd(text);
         } else if (hold != lastEvHold) {
             lastEvHold = hold;
-            js = "{type:\"hold\",on:" + hold + ",v:" + voiceSnapshot() + "}";
-        } else {
-            return;
+            if (hold && cfg.gearVoiceOn
+                    && cfg.gearVoiceParking != null && !cfg.gearVoiceParking.isEmpty()) {
+                HttpFeed.sayCarCmd(cfg.gearVoiceParking);
+            }
         }
-        handler.post(new Runnable() {
-            @Override public void run() { pushEvent(js); }
-        });
     }
 
     /** 后台线程：采集全部信号，返回 JSON 字符串。 */
