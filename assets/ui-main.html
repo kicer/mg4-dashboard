@@ -1051,6 +1051,7 @@ var acAuto = false;            /* 自动模式：ON+AUTO */
 var acAc = false;              /* AC 开关：ON+AC / ON+AC off */
 var acCycle = 'inner';         /* 循环：inner=内循环 / outer=外循环 */
 var acDir = [false, false, false];  /* 风向三键多选：[吹脸, 吹脚, 吹窗] —— 车机 AIRFLOW_MODE 0-4 会同时点亮两个 */
+var memFan = 3;               /* 记忆风量（MEMORY_BLOWING_LEVEL_2），AUTO 风量下加减的基准 */
 
 function enterClimate() {
   climateMode = true;
@@ -1225,6 +1226,7 @@ window.onData = function (d) {
   if (d.AUTO_MODE_2 != null) acAuto = Number(d.AUTO_MODE_2) === 1;
   if (d.SEAT_TEMPE_0 != null) climateTemp = Math.round(Number(d.SEAT_TEMPE_0));
   if (d.BLOWING_LEVEL_2 != null) climateFan = Number(d.BLOWING_LEVEL_2);
+  if (d.MEMORY_BLOWING_LEVEL_2 != null) memFan = Number(d.MEMORY_BLOWING_LEVEL_2);
   if (d.CYCLE_MODE != null) {
     /* 车机：0内循环 1外循环 2自动 */
     var cyc = Number(d.CYCLE_MODE);
@@ -1376,11 +1378,11 @@ EVT.hold = function (e) {
         climateTemp = Math.min(30, Math.max(16, climateTemp + (hit.idx === 0 ? -1 : 1)));
         runCmd('空调温度', climateTemp);
       } else if (hit.key === 'ac-fan') {
-        /* AUTO 风量（BLOWING_LEVEL=15）下没有当前档：+ 从 2 档起步，- 从 1 档起步，
-           发固定档会退出 AUTO 风量；之后 BLOWING_LEVEL 回到 1-7，加减恢复正常 */
+        /* AUTO 风量（BLOWING_LEVEL=15）下没有当前档：以记忆风量 MEMORY_BLOWING_LEVEL_2
+           为基准 ±1（发固定档会退出 AUTO 风量）；之后 BLOWING_LEVEL 回到 1-7，加减恢复正常 */
         var autoFan = climateFan === 15;
         if (autoFan) {
-          climateFan = hit.idx === 0 ? 1 : 2;
+          climateFan = Math.min(7, Math.max(1, memFan + (hit.idx === 0 ? -1 : 1)));
         } else {
           climateFan = Math.min(7, Math.max(1, climateFan + (hit.idx === 0 ? -1 : 1)));
         }

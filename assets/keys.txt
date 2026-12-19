@@ -495,6 +495,7 @@ AC,2|hvac|前排AC制冷 0关/1开
 AUTO_MODE,2|hvac|前排AUTO模式 0关/1开
 AUTO_BLOW_LEVEL|hvac|AUTO风量级别 0高/1中/2低
 BLOWING_LEVEL,2|hvac|前排风量档位
+MEMORY_BLOWING_LEVEL,2|hvac|记忆风量档位
 BLOWING_LEVEL,3|hvac|后排风量档位
 DEFOGGING,2|hvac|前除雾 0关/1开
 DEFOGGING,3|hvac|后除雾 0关/1开
