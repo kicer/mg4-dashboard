@@ -42,8 +42,9 @@ public class TopWatcher extends AccessibilityService {
     static volatile String topLastRej = "";
     /** 接受 / 忽略计数。 */
     static volatile int topAccCnt, topRejCnt;
-    /** 窗口判定阈值：覆盖屏比例低于它视为小窗，不更新前台。 */
-    private static final float WIN_MIN_COVER = 0.8f;
+    /** 窗口判定阈值：覆盖屏比例低于它视为极小悬浮窗，不更新前台。
+     *  5%：CarVoice「添加语音」那种 591x360 的 dialog ≈11% 能认出；真·小悬浮窗才挡。 */
+    private static final float WIN_MIN_COVER = 0.05f;
 
     @Override
     protected void onServiceConnected() {
