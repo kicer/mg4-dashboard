@@ -305,6 +305,15 @@ var MOCK = /[?&]mock\b/.test(location.search);
 
 var CATS = null;
 var FIELD_NAMES = {};   /* key -> 中文名，来自 keys.txt 第 3 段；逗号 pos 在显示时换成下划线 */
+/* keys.txt 的 key → /json 字段名：普通 key 原样；带 pos 的逗号换下划线；
+   "DOOR_OPEN_STATUS,door_position:0" 只取冒号后数字 → "DOOR_OPEN_STATUS_0" */
+function fieldName(k) {
+  var i = k.indexOf(',');
+  if (i < 0) return k;
+  var tail = k.slice(i + 1);
+  var c = tail.indexOf(':');
+  return k.slice(0, i) + '_' + (c >= 0 ? tail.slice(c + 1) : tail);
+}
 var curCat = 'bms';
 var data = null;
 var lastErr = '';
@@ -350,13 +359,13 @@ function initCats() {
         var j = rest.indexOf('|');
         var s = (j < 0 ? rest : rest.slice(0, j)).trim();   /* 服务名 */
         var name = j < 0 ? '' : rest.slice(j + 1).trim();   /* 中文备注（可选） */
-        if (name) FIELD_NAMES[k.replace(/,/g, '_')] = name;
+        if (name) FIELD_NAMES[fieldName(k)] = name;
         (c[s] = c[s] || []).push(k);
       });
       Object.keys(EXTRA).forEach(function (s) { c[s] = EXTRA[s]; });
-      /* CATS 里存显示名（逗号→下划线），和 /json 的字段名一致 */
+      /* CATS 里存显示名，和 /json 的字段名一致 */
       Object.keys(c).forEach(function (s) {
-        c[s] = c[s].map(function (k) { return k.replace(/,/g, '_'); });
+        c[s] = c[s].map(fieldName);
       });
       CATS = c;
       renderCats();

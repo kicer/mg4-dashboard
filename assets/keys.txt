@@ -499,6 +499,10 @@ MEMORY_BLOWING_LEVEL,2|hvac|记忆风量档位
 BLOWING_LEVEL,3|hvac|后排风量档位
 DEFOGGING,2|hvac|前除雾 0关/1开
 DEFOGGING,3|hvac|后除雾 0关/1开
+DOOR_OPEN_STATUS,door_position:0|doorlock|主驾车门开合 0关/1开
+DOOR_OPEN_STATUS,door_position:1|doorlock|副驾车门开合 0关/1开
+DOOR_OPEN_STATUS,door_position:2|doorlock|左后车门开合 0关/1开
+DOOR_OPEN_STATUS,door_position:3|doorlock|右后车门开合 0关/1开
 ACUSERCUSTAFTRUNONOFF|hvac|空气自干燥除味 0关/1开
 CYCLE_MODE|hvac|循环模式 0内/1外/2自动
 IACINCARTEM|hvac|车内温度℃

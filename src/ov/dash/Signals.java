@@ -24,6 +24,9 @@ final class Signals {
 
     /** key 里的 pos 分隔符："SEAT_TEMPE,0" → flag=SEAT_TEMPE, pos=0 */
     private static final char POS_SEP = ',';
+    /** 逗号后可带位置参数名："DOOR_OPEN_STATUS,door_position:0" → 参数名=door_position, pos=0 */
+    private static final char PARAM_SEP = ':';
+    private static final String DEFAULT_POS_PARAM = "hvac_position";
 
     /** 取 key 的原始 flag（逗号前）。没有逗号就返回原样。 */
     private static String baseFlag(String key) {
@@ -34,7 +37,9 @@ final class Signals {
         return i < 0 ? key : key.substring(0, i);
     }
 
-    /** 取 key 里的 pos。没有逗号或解析失败返回 null。 */
+    /** 取 key 里的 pos。逗号后支持两种写法：
+     *  "SEAT_TEMPE,0" → 0；"DOOR_OPEN_STATUS,door_position:0" → 冒号后的 0。
+     *  没有逗号或解析失败返回 null。 */
     private static Integer posOf(String key) {
         if (key == null) {
             return null;
@@ -43,11 +48,30 @@ final class Signals {
         if (i < 0 || i + 1 >= key.length()) {
             return null;
         }
+        String tail = key.substring(i + 1);          /* 逗号后："0" 或 "door_position:0" */
+        int c = tail.indexOf(PARAM_SEP);
+        if (c >= 0) {
+            tail = tail.substring(c + 1);           /* 有冒号：取冒号后的数字 */
+        }
         try {
-            return Integer.valueOf(key.substring(i + 1));
+            return Integer.valueOf(tail);
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /** 取位置参数名：逗号后有 "参数名:值" 就取参数名，否则默认 hvac_position。 */
+    private static String posParamOf(String key) {
+        if (key == null) {
+            return DEFAULT_POS_PARAM;
+        }
+        int i = key.indexOf(POS_SEP);
+        if (i < 0) {
+            return DEFAULT_POS_PARAM;
+        }
+        String tail = key.substring(i + 1);
+        int c = tail.indexOf(PARAM_SEP);
+        return c > 0 ? tail.substring(0, c) : DEFAULT_POS_PARAM;
     }
 
     static final String DESC_CORE = "com.zone.api.coreservice.ICoreServiceManager";
@@ -139,7 +163,7 @@ final class Signals {
                                     continue;
                                 }
                                 Object pv = readExtra(b, desc(extraSvcs[i]), flag,
-                                        posOf(extraKeys[i]), false);
+                                        posOf(extraKeys[i]), false, posParamOf(extraKeys[i]));
                                 if (pv != null) {
                                     cache.put(extraKeys[i], pv);
                                 }
@@ -219,7 +243,8 @@ final class Signals {
             Integer pos = posOf(extraKeys[i]);
             Object v = pos == null
                     ? read(b, desc(extraSvcs[i]), extraKeys[i])
-                    : readExtra(b, desc(extraSvcs[i]), baseFlag(extraKeys[i]), pos, false);
+                    : readExtra(b, desc(extraSvcs[i]), baseFlag(extraKeys[i]), pos, false,
+                            posParamOf(extraKeys[i]));
             if (v != null) {
                 cache.put(extraKeys[i], v);
                 n++;
@@ -240,7 +265,7 @@ final class Signals {
         Integer pos = posOf(key);
         return pos == null
                 ? read(b, desc(svcName), key)
-                : readExtra(b, desc(svcName), baseFlag(key), pos, false);
+                : readExtra(b, desc(svcName), baseFlag(key), pos, false, posParamOf(key));
     }
 
     boolean bind(String pkg) {
@@ -334,7 +359,12 @@ final class Signals {
                  * 存进去是 Double，输出就变成 88.9000015258789 了。 */
                 /* 字段名里的逗号换成下划线：keys.txt 用 "SEAT_TEMPE,0" 编码 pos，
                    JSON 输出成 "SEAT_TEMPE_0"，前端取字段更方便 */
-                String outKey = extraKeys[i].replace(POS_SEP, '_');
+                /* 字段名：逗号换成下划线。带 pos 的 key 用 baseFlag + "_" + pos，
+                   这样 "DOOR_OPEN_STATUS,door_position:0" 输出成干净的 "DOOR_OPEN_STATUS_0"，
+                   不把参数名带进字段名。 */
+                Integer outPos = posOf(extraKeys[i]);
+                String outKey = outPos == null ? extraKeys[i]
+                        : baseFlag(extraKeys[i]) + "_" + outPos;
                 o.put(outKey, Float.valueOf(fv));
             } catch (Throwable ignore) {
                 // 单个字段失败不影响其他
@@ -737,13 +767,19 @@ final class Signals {
         return readExtra(svc, desc, key, null, false);
     }
 
+    /** 兼容旧调用：位置参数名默认 hvac_position（空调那些）。 */
+    static Object readExtra(IBinder svc, String desc, String key, Integer pos, boolean asInt) {
+        return readExtra(svc, desc, key, pos, asInt, DEFAULT_POS_PARAM);
+    }
+
     /**
-     * 读某个 flag，可带 hvac_position extra。
-     * pos=null 时和原 read() 完全一样；pos 非 null 时 extra 塞 {"hvac_position": pos}，
-     * 用于 SEAT_TEMPE / BLOWING_LEVEL 这类按主驾(0)/副驾(1)区分的字段。
+     * 读某个 flag，可带位置 extra：extra 塞 {"posParam": pos}。
+     * pos=null 时和原 read() 完全一样。
+     * posParam 由 keys.txt 的逗号后 "参数名:值" 决定（如 door_position），默认 hvac_position。
      * asInt=true 时用 Integer 占位（IntResult 用），否则 Float（FloatResult 用）。
      */
-    static Object readExtra(IBinder svc, String desc, String key, Integer pos, boolean asInt) {
+    static Object readExtra(IBinder svc, String desc, String key, Integer pos, boolean asInt,
+                            String posParam) {
         if (svc == null) {
             return null;
         }
@@ -763,7 +799,7 @@ final class Signals {
                 d.writeValue(null);
             } else {
                 java.util.HashMap<String, Object> extra = new java.util.HashMap<>();
-                extra.put("hvac_position", pos);
+                extra.put(posParam == null ? DEFAULT_POS_PARAM : posParam, pos);
                 d.writeValue(extra);
             }
             svc.transact(TX_READ, d, r, 0);
