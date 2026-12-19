@@ -1034,9 +1034,10 @@ requestAnimationFrame(loop);
    Java 侧由 SteerKey 监听后经 pushSteerKey() 推过来。 */
 var skText = '';
 var skUntil = 0;
-var skDownAt = 0;
 var wiperKeyAt = 0;     /* 切雨刮档位按键的防连发 */
 var wiperSteerKey = 'left';   /* 切雨刮档位绑哪个键：off/left/right（用户配置项） */
+var leftLongAudio = '';       /* 左★(507) 长按抬起播的车外音频路径（用户配置项） */
+var rightLongAudio = '';      /* 右★(523) 长按抬起播的车外音频路径（用户配置项） */
 /* 空调控制模式：长按中键进入，短按中键开关 AC，上下调温度，左右调风量，10s 无操作退出 */
 var climateMode = false;      /* 是否空调模式 */
 var climateTimer = null;      /* 超时退出定时器 */
@@ -1083,20 +1084,26 @@ function runCmd(cmd, value) {
   try { dash.run(q, false); } catch (e) {}   /* 空调命令走系统点击音，不打断语音 */
 }
 
-window.onSteerKey = function (code, flags, down) {
-  var isLong = (flags & 128) !== 0;   /* KeyEvent.FLAG_LONG_PRESS */
+window.onSteerKey = function (code, type) {
+  /* type 由 Java 判定：2=短按 3=长按（系统抬手语义） 4=即时长按（600ms 额外事件，页面据此动作） */
 
-  /* 中键长按：切换模式（仅 climate 模式下生效） */
-  if (code === 514 && isLong && centerKeyMode === 'climate') {
-    if (!down) {
-      if (climateMode) exitClimate(false); else enterClimate();
+  /* 即时长按(type=4)：中键切空调模式 / ★键播对应车外音频 */
+  if (type === 4) {
+    if (code === 514) {
+      if (centerKeyMode === 'climate') {
+        if (climateMode) exitClimate(false); else enterClimate();
+      }
+    } else if (code === 507) {
+      if (leftLongAudio && typeof VOICE !== 'undefined' && VOICE.hornPlay) VOICE.hornPlay(leftLongAudio);
+    } else if (code === 523) {
+      if (rightLongAudio && typeof VOICE !== 'undefined' && VOICE.hornPlay) VOICE.hornPlay(rightLongAudio);
     }
     return;
   }
 
-  /* 空调模式 */
+  /* 空调模式：只有短按(type=2)做按键动作，其余类型忽略 */
   if (climateMode) {
-    if (!down) {
+    if (type === 2) {
       resetClimateTimer();
       if (code === 514) {
         /* 短按中键：循环切换 内→自动→外→内（行车高频操作）。
@@ -1135,9 +1142,9 @@ window.onSteerKey = function (code, flags, down) {
   /* 音乐模式（默认） */
   /* 507=左★ 523=右★ 508/510=右←/→ 512/513=右↑/↓ 514=右CENTER，其他显示数字 */
   /* 切雨刮档位按键（用户配置项）：off=禁用 / left=左★(507) / right=右★(523)；
-     雨刮在 INT（间歇）档时，按一次档位 +1（低→标准→高→极高→低） */
+     雨刮在 INT（间歇）档时，短按(type=2)切一档 +1（低→标准→高→极高→低） */
   var wk = code === 507 ? 'left' : (code === 523 ? 'right' : '');
-  if (wk === wiperSteerKey && down && wiperSwSts === 1 && Date.now() - wiperKeyAt > 300) {
+  if (wk === wiperSteerKey && type === 2 && wiperSwSts === 1 && Date.now() - wiperKeyAt > 300) {
     wiperKeyAt = Date.now();
     var nextW = (Number(curWiper || 0) + 1) % 4;
     curWiper = nextW;
@@ -1145,26 +1152,19 @@ window.onSteerKey = function (code, flags, down) {
     if (typeof VOICE !== 'undefined') VOICE.say('雨刮档位' + ['低', '标准', '高', '极高'][nextW]);
     settle = 60;
   }
-  if (down) {
-    skDownAt = Date.now();
-  } else {
-    var ms = skDownAt ? (Date.now() - skDownAt) : 0;
-    skDownAt = 0;
+  /* 短按(type=2)摇杆键透传给系统，这里只提示动作 */
+  if (type === 2) {
     var tip = '';
-    if (ms < 500) {
-      /* 音乐模式摇杆键透传给系统（音量按上下文调导航/语音/音乐，切歌/播放暂停交音乐 app），
-         这里只提示动作，不做控制 */
-      if (code === 514) {
-        tip = '播放/暂停';
-      } else if (code === 512) {
-        tip = '音量 +';
-      } else if (code === 513) {
-        tip = '音量 -';
-      } else if (code === 508) {
-        tip = '上一曲';
-      } else if (code === 510) {
-        tip = '下一曲';
-      }
+    if (code === 514) {
+      tip = '播放/暂停';
+    } else if (code === 512) {
+      tip = '音量 +';
+    } else if (code === 513) {
+      tip = '音量 -';
+    } else if (code === 508) {
+      tip = '上一曲';
+    } else if (code === 510) {
+      tip = '下一曲';
     }
     if (tip) {
       skText = tip;
@@ -1422,7 +1422,11 @@ window.onData = function (d) {
       { key: 'cardOpacity', label: '卡片透明度', type: 'range', min: 20, max: 100, step: 1,
         default: 82, unit: '%' },
       { key: 'wiperSteerKey', label: '切换雨刮间歇', type: 'select',
-        options: [['off', '禁用'], ['left', '左键'], ['right', '右键']], default: 'left' }
+        options: [['off', '禁用'], ['left', '左键'], ['right', '右键']], default: 'left' },
+      { key: 'leftStarLongAudio', label: '左★长按播放', type: 'file', default: '',
+        note: '长按左★键抬起时用车外喇叭播放（选 U 盘/Download 音频）' },
+      { key: 'rightStarLongAudio', label: '右★长按播放', type: 'file', default: '',
+        note: '长按右★键抬起时用车外喇叭播放' }
     ] },
     { title: '空调控制', items: [
       { key: 'centerKeyMode', label: '右侧摇杆中键', type: 'select',
@@ -1440,6 +1444,8 @@ window.onData = function (d) {
       settle = 2;                        /* 触发重绘，让背景上的卡片立即按新值画 */
     }
     if (v.wiperSteerKey != null) wiperSteerKey = String(v.wiperSteerKey);
+    if (v.leftStarLongAudio != null) leftLongAudio = String(v.leftStarLongAudio);
+    if (v.rightStarLongAudio != null) rightLongAudio = String(v.rightStarLongAudio);
     if (v.centerKeyMode != null) centerKeyMode = String(v.centerKeyMode);
     if (v.climateTimeout != null) {
       CLIMATE_TIMEOUT = (Number(v.climateTimeout) || 15) * 1000;

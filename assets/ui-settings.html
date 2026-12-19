@@ -452,7 +452,7 @@
     <!-- ============ 配置 ============ -->
     <div class="pane" id="pane-config">
       <div class="subtabs">
-        <div class="subtab on" data-sub="display">全局显示</div>
+        <div class="subtab on" data-sub="display">全局设置</div>
         <div class="subtab" data-sub="input">按键及语音</div>
         <div class="subtab" data-sub="trip">行程记录</div>
         <div class="subtab" data-sub="uiconfig">用户配置</div>
@@ -468,6 +468,10 @@
           <div class="row">
             <div class="k">推送间隔</div>
             <div class="v"><span class="seg" id="refresh"></span></div>
+          </div>
+          <div class="row">
+            <div class="k">长按阈值</div>
+            <div class="v inline"><input type="number" class="uc-in" id="instant-long-ms" style="min-width:120px;max-width:140px" min="200" max="5000" step="100"><span class="rnote">方向盘键长按判定时间（毫秒）</span></div>
           </div>
           <div class="row">
             <div class="k">触摸支持</div>
@@ -1056,6 +1060,15 @@ function renderConfig() {
     cfg.mediaCenterReset = v;
     markDirty();
   }));
+
+  /* 即时长按超时：方向盘键按住超过它立即触发（新增类型，不影响原逻辑） */
+  var ilm = document.getElementById('instant-long-ms');
+  if (cfg.instantLongMs === undefined) cfg.instantLongMs = 600;
+  ilm.value = cfg.instantLongMs;
+  ilm.oninput = function () {
+    var v = parseInt(ilm.value, 10);
+    if (v >= 200 && v <= 5000) { cfg.instantLongMs = v; markDirty(); }
+  };
 
   /* 换挡语音：改动只标脏，由底部「保存并应用」统一落盘 */
   if (!cfg.trip) cfg.trip = {};
@@ -2228,6 +2241,32 @@ function ucRow(p, it) {
       seg.appendChild(b);
     });
     v.appendChild(seg);
+  } else if (type === 'file') {
+    /* 选音频/文件：按钮显示相对名，点开同款底部抽屉（dash.audioFiles 列 Download/U盘） */
+    var fbtn = el('button', 'val page', cur ? cfgPath(String(cur)) : '(未选择)');
+    var fclear = el('button', 'mini', '清空');
+    fclear.style.marginLeft = '12px';
+    fclear.style.display = cur ? '' : 'none';
+    var audioList = null;
+    fbtn.onclick = function () {
+      if (!window.dash || !dash.audioFiles) { toast('当前环境不支持文件列表', true); return; }
+      if (!audioList) {
+        try { audioList = JSON.parse(dash.audioFiles()); } catch (e) { audioList = []; }
+      }
+      if (!audioList.length) { toast('没找到音频文件（wav/mp3/aac/m4a/flac/ogg）', true); return; }
+      openSheet('选择文件', cur || '', function (path) {
+        ucSet(p, it, path);
+        fbtn.textContent = cfgPath(path);
+        fclear.style.display = '';
+      }, audioList);
+    };
+    fclear.onclick = function () {
+      ucSet(p, it, '');
+      fbtn.textContent = '(未选择)';
+      fclear.style.display = 'none';
+    };
+    v.appendChild(fbtn);
+    v.appendChild(fclear);
   } else if (type === 'range') {
     var r = document.createElement('input');
     r.type = 'range';

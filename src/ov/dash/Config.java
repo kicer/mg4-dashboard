@@ -22,6 +22,8 @@ final class Config {
     int refresh = 1000;
     /** 前台应用检查间隔，配多少用多少（不搞 0 特殊值）。 */
     int topCheckMs = 500;
+    /** 方向盘键即时长按超时(ms)：按住超过它立即触发一次「即时长按」事件（不影响原按下/短按/长按）。 */
+    int instantLongMs = 600;
     /** 只读 HTTP 接口：默认打开，设置页可以关。 */
     boolean httpEnabled = true;
     /** 浮层是否可点击：默认开（触摸交页面处理）；关了则事件穿透。 */
@@ -123,6 +125,7 @@ final class Config {
         c.screens.clear();
         c.refresh = o.optInt("refresh", c.refresh);
         c.topCheckMs = o.optInt("topCheckMs", c.topCheckMs);
+        c.instantLongMs = o.optInt("instantLongMs", c.instantLongMs);
         c.overlayClickable = o.optBoolean("overlayClickable", c.overlayClickable);
         c.mediaCenterReset = o.optBoolean("mediaCenterReset", c.mediaCenterReset);
         c.live2d = o.optString("live2d", c.live2d);
@@ -194,6 +197,7 @@ final class Config {
             JSONObject o = new JSONObject();
             o.put("refresh", refresh);
             o.put("topCheckMs", topCheckMs);
+            o.put("instantLongMs", instantLongMs);
             o.put("overlayClickable", overlayClickable);
             o.put("live2d", live2d == null ? "" : live2d);
             o.put("steerEnabled", steerEnabled);

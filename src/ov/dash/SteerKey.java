@@ -46,12 +46,43 @@ final class SteerKey {
         joystickConsume = on;
     }
 
-    /** 按键回调：flags 是 KeyEvent.getFlags()，含 FLAG_LONG_PRESS(128)，页面用 flags & 128 判断长按 */
-    interface KeyCb {
-        void onKey(int keyCode, int flags, boolean down);
+    /** 按下开始计时：到点还没抬手 → 额外发一次 type=4（清时区，不干扰系统抬手的 2/3）。 */
+    private static void scheduleInstantLong(final int kc) {
+        IL_H.removeCallbacks(IL_PENDING.get(kc));
+        Runnable r = new Runnable() {
+            @Override public void run() {
+                KeyCb cb = onKey;
+                if (cb != null) {
+                    try { cb.onKey(kc, 4); } catch (Throwable t) { Log.e(TAG, "instantLong " + t); }
+                }
+            }
+        };
+        IL_PENDING.put(kc, r);
+        IL_H.postDelayed(r, instantLongMs);
     }
 
+    /** 抬手取消计时（只清定时器；系统抬手的 2/3 照常发，不做任何拦截）。 */
+    private static void cancelInstantLong(int kc) {
+        Runnable r = IL_PENDING.get(kc);
+        if (r != null) IL_H.removeCallbacks(r);
+        IL_PENDING.remove(kc);
+    }
+
+    /** 按键回调：type 2=短按 3=长按（系统抬手语义） 4=即时长按（600ms 额外事件，不干扰 2/3）。 */
+    interface KeyCb {
+        void onKey(int keyCode, int type);
+    }
     static volatile KeyCb onKey;
+
+    /** 即时长按超时(ms)，由 Config 在重载时 set。 */
+    private static volatile int instantLongMs = 600;
+    static void setInstantLongMs(int ms) {
+        instantLongMs = ms > 0 ? ms : 600;
+    }
+    private static final android.os.Handler IL_H =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final android.util.SparseArray<Runnable> IL_PENDING =
+            new android.util.SparseArray<>();
 
     private static Context ctx;
     private static volatile IBinder svc;
@@ -206,9 +237,21 @@ final class SteerKey {
                     Log.e(TAG, "steer key code=" + ev.getKeyCode()
                             + " action=" + ev.getAction() + " flag=" + flag
                             + " evFlags=" + ev.getFlags());
+                    final int kc = ev.getKeyCode();
+                    final int action = ev.getAction();
                     KeyCb cb = onKey;
-                    if (cb != null) {
-                        cb.onKey(ev.getKeyCode(), ev.getFlags(), ev.getAction() == KeyEvent.ACTION_DOWN);
+                    boolean isTarget = java.util.Arrays.asList(ALL).contains(kc);
+                    if (action == KeyEvent.ACTION_DOWN) {
+                        /* 按下不推给页面（不占用类型）；只启动即时长按计时 */
+                        if (isTarget) scheduleInstantLong(kc);
+                    } else if (action == KeyEvent.ACTION_UP) {
+                        if (isTarget) cancelInstantLong(kc);
+                        /* 抬手照系统语义：FLAG_LONG_PRESS → type=3 长按；否则 type=2 短按。
+                           即使 600ms 已发过 type=4，这里仍照发 3/4，由页面决定不响应 3。 */
+                        if (cb != null) {
+                            int type = (ev.getFlags() & KeyEvent.FLAG_LONG_PRESS) != 0 ? 3 : 2;
+                            try { cb.onKey(kc, type); } catch (Throwable t) { Log.e(TAG, "key" + type + " " + t); }
+                        }
                     }
                 }
                 /* 消费控制：code 1 是同步调用，服务端读返回值决定是否拦截；
