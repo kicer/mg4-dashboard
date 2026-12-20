@@ -600,6 +600,18 @@ var CARD_PAD = 16;
 var cardHit = [];              /* 命中区，每帧重建 */
 var curLight = 0, curWiper = 0, swLockWin = false, swCharge = false;
 var swWheelHeat = false, swDriverHeat = false, swSentinel = false, swPassengerHeat = false;
+/* 设置卡片显示哪些区块（用户配置的 3 个独立开关） */
+var showSetLight = true, showSetWiper = true, showSetWin = true;
+/* 快捷操作开关：QUICK_SW 是全集（key→文案+状态），quickKeys 是显示哪些/顺序（用户配置 quickSwitches） */
+var QUICK_SW = {
+  winlock:           { label: '锁车关窗', on: function () { return swLockWin; } },
+  wheelheat:         { label: '方向盘热', on: function () { return swWheelHeat; } },
+  wirelesscharging:  { label: '无线充电', on: function () { return swCharge; } },
+  driverheat:        { label: '主驾加热', on: function () { return swDriverHeat; } },
+  sentinel:          { label: '哨兵模式', on: function () { return swSentinel; } },
+  passengerheat:     { label: '副驾加热', on: function () { return swPassengerHeat; } }
+};
+var quickKeys = ['winlock', 'wheelheat', 'wirelesscharging', 'driverheat', 'sentinel', 'passengerheat'];
 var wiperSwSts = 0;     /* WINDOW_FRONT_WIPER_SW_STS 雨刮开关位置：0=OFF/单次 1=INT 2=LO 3=HI */
 
 /* 快捷卡片统一配色 */
@@ -764,9 +776,9 @@ function drawCardTab(bx, by, bw, bh) {
   ctx.textAlign = 'left';
 }
 
-/* 设置 tab */
-function drawCardSet(x, y, w) {
-  /* 1. 车灯模式：标题 + 关闭/自动 二段切换（同一行） */
+/* 设置 tab 的 4 个区块，各自独立函数；drawCardSet 按 3 个显示开关决定画不画车灯/雨刮/车窗 */
+function drawSetLight(x, y, w) {
+  /* 车灯模式：标题 + 关闭/自动 二段切换（同一行） */
   var rowH = 38;
   ctx.font = '600 14px -apple-system, "Noto Sans CJK SC", sans-serif';
   ctx.fillStyle = TITLE_COLOR;
@@ -799,36 +811,53 @@ function drawCardSet(x, y, w) {
   if (idxOff >= 0) cardHit.push({ x: swX, y: swY, w: swW / 2, h: swH, key: 'light', idx: idxOff });
   if (idxAuto >= 0) cardHit.push({ x: swX + swW / 2, y: swY, w: swW / 2, h: swH, key: 'light', idx: idxAuto });
   ctx.textAlign = 'left';
-  y += rowH + 14;
+  return y + rowH + 14;
+}
 
-  /* 2. 雨刮间歇档位 */
-  y = drawCardSeg('雨刮间歇档位', 'wiper', x, y, w, 4, 0, Number(curWiper)) + 12;
+function drawSetWiper(x, y, w) {
+  return drawCardSeg('雨刮间歇档位', 'wiper', x, y, w, 4, 0, Number(curWiper)) + 12;
+}
 
-  /* 3. 车窗控制 */
-  y = drawCardSeg('车窗控制', 'win', x, y, w, 3, 0, -1) + 12;
+function drawSetWin(x, y, w) {
+  return drawCardSeg('车窗控制', 'win', x, y, w, 3, 0, -1) + 12;
+}
 
-  /* 3.5 快捷操作 label */
+function drawSetQuick(x, y, w) {
+  /* 快捷操作 label + 两列开关（顺序 = quickKeys，用户配置 quickSwitches 决定显示哪些/顺序） */
   ctx.font = '600 14px -apple-system, "Noto Sans CJK SC", sans-serif';
   ctx.fillStyle = TITLE_COLOR;
   ctx.textAlign = 'left';
   ctx.fillText('快捷操作', x, y + 12);
   y += 20;
 
-  /* 4. 6 个开关：两列三行
-     从左到右、从上到下：锁车关窗、方向盘加热、无线充电、主驾加热、哨兵模式、副驾加热 */
   var colGap = 8;
   var colW = (w - colGap) / 2;
-  var leftX = x;
-  var rightX = x + colW + colGap;
   var sh = 40;
-  var r1 = y, r2 = y + sh + 6, r3 = y + (sh + 6) * 2;
+  var qn = 0;
+  for (var qi = 0; qi < quickKeys.length && qn < 6; qi++) {
+    var qk = String(quickKeys[qi]);
+    var qd = QUICK_SW[qk];
+    if (!qd) continue;
+    var qx = (qn % 2 === 0) ? x : x + colW + colGap;
+    var qy = y + (sh + 6) * Math.floor(qn / 2);
+    drawMiniSwitch(qd.label, qk, 0, qx, qy, colW, sh, qd.on());
+    qn++;
+  }
+  if (qn === 0) {
+    ctx.font = '500 13px -apple-system, "Noto Sans CJK SC", sans-serif';
+    ctx.fillStyle = TITLE_DIS;
+    ctx.textAlign = 'left';
+    ctx.fillText('未配置快捷操作（设置 → 用户配置）', x, y + 18);
+    return y + 30;
+  }
+  return y + Math.ceil(qn / 2) * (sh + 6);
+}
 
-  drawMiniSwitch('锁车关窗', 'winlock', 0, leftX, r1, colW, sh, swLockWin);
-  drawMiniSwitch('方向盘热', 'wheelheat', 0, rightX, r1, colW, sh, swWheelHeat);
-  drawMiniSwitch('无线充电', 'wirelesscharging', 0, leftX, r2, colW, sh, swCharge);
-  drawMiniSwitch('主驾加热', 'driverheat', 0, rightX, r2, colW, sh, swDriverHeat);
-  drawMiniSwitch('哨兵模式', 'sentinel', 0, leftX, r3, colW, sh, swSentinel);
-  drawMiniSwitch('副驾加热', 'passengerheat', 0, rightX, r3, colW, sh, swPassengerHeat);
+function drawCardSet(x, y, w) {
+  if (showSetLight) y = drawSetLight(x, y, w);
+  if (showSetWiper) y = drawSetWiper(x, y, w);
+  if (showSetWin) y = drawSetWin(x, y, w);
+  drawSetQuick(x, y, w);
 }
 
 /* 空调 tab：开关/AUTO/AC、循环、风向、温度、风量 */
@@ -1626,6 +1655,16 @@ window.onData = function (d) {
     { title: '基础设置', items: [
       { key: 'cardOpacity', label: '卡片透明度', type: 'range', min: 20, max: 100, step: 1,
         default: 82, unit: '%' },
+      { key: 'showSetLight', label: '车灯模式', type: 'switch', default: true },
+      { key: 'showSetWiper', label: '雨刮间歇档位', type: 'switch', default: true },
+      { key: 'showSetWin', label: '车窗控制', type: 'switch', default: true },
+      { key: 'quickSwitches', label: '快捷操作', type: 'multi', max: 6,
+        options: [['winlock', '锁车关窗'], ['wheelheat', '方向盘热'], ['wirelesscharging', '无线充电'],
+                  ['driverheat', '主驾加热'], ['sentinel', '哨兵模式'], ['passengerheat', '副驾加热']],
+        default: ['winlock', 'wheelheat', 'wirelesscharging', 'driverheat', 'sentinel', 'passengerheat'],
+        note: '选中快捷操作卡片要显示的项目，并按勾选先后排序' }
+    ] },
+    { title: '按键配置', items: [
       { key: 'wiperSteerKey', label: '切换雨刮间歇', type: 'select',
         options: [['off', '禁用'], ['left', '左键'], ['right', '右键']], default: 'left' },
       { key: 'leftStarLongAudio', label: '左★长按播放', type: 'file', default: '',
@@ -1633,9 +1672,7 @@ window.onData = function (d) {
         note: '长按左★键抬起时用车外喇叭播放（选 U 盘/Download 音频）' },
       { key: 'rightStarLongAudio', label: '右★长按播放', type: 'file', default: '',
         accept: ['.wav', '.mp3', '.aac', '.m4a', '.flac', '.ogg'],
-        note: '长按右★键抬起时用车外喇叭播放' }
-    ] },
-    { title: '空调控制', items: [
+        note: '长按右★键抬起时用车外喇叭播放' },
       { key: 'centerKeyMode', label: '右侧摇杆中键', type: 'select',
         options: [['music', '仅音乐'], ['climate', '长按空调']], default: 'climate',
         note: '仅音乐：中键只控制播放/暂停；长按空调：长按进入空调控制模式' },
@@ -1654,6 +1691,12 @@ window.onData = function (d) {
     if (v.leftStarLongAudio != null) leftLongAudio = String(v.leftStarLongAudio);
     if (v.rightStarLongAudio != null) rightLongAudio = String(v.rightStarLongAudio);
     if (v.centerKeyMode != null) centerKeyMode = String(v.centerKeyMode);
+    if (v.quickSwitches != null) {
+      quickKeys = Array.isArray(v.quickSwitches) ? v.quickSwitches.map(String) : [];
+    }
+    if (v.showSetLight != null) showSetLight = v.showSetLight !== false;
+    if (v.showSetWiper != null) showSetWiper = v.showSetWiper !== false;
+    if (v.showSetWin != null) showSetWin = v.showSetWin !== false;
     if (v.climateTimeout != null) {
       CLIMATE_TIMEOUT = (Number(v.climateTimeout) || 15) * 1000;
     }

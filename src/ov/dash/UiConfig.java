@@ -19,7 +19,7 @@ import java.util.List;
  *
  * 一个页面一份：{title, cards:[{title,tag,items:[...]}], values:{key:val}, ts}
  * 每个 item：{key,label,type,default,min,max,step,unit,options}
- *   type = range（滑块）/ number / text / switch / select / file
+ *   type = range（滑块）/ number / text / switch / select / file / multi（多选，options + max）
  *   file 可选 accept：[扩展名...]，由设置页传给 dash.files(acceptCsv) 过滤；不写=任意文件
  *
  * 接口（HttpFeed 转进来）：
@@ -142,6 +142,54 @@ final class UiConfig {
                 return d == Math.rint(d) ? (Object) Long.valueOf((long) d) : (Object) Double.valueOf(d);
             }
             return it.opt("default");
+        }
+        if ("multi".equals(type)) {
+            /* 多选：options 白名单 + 去重 + 保序 + 最多 max 个（默认 6） */
+            JSONArray opts = it.optJSONArray("options");
+            List<String> allowed = new ArrayList<>();
+            if (opts != null) {
+                for (int i = 0; i < opts.length(); i++) {
+                    Object o = opts.opt(i);
+                    String ov = o instanceof JSONArray ? ((JSONArray) o).optString(0, "") : String.valueOf(o);
+                    if (!ov.isEmpty()) {
+                        allowed.add(ov);
+                    }
+                }
+            }
+            int max = it.optInt("max", 6);
+            List<String> src = new ArrayList<>();
+            if (v instanceof JSONArray) {
+                JSONArray a = (JSONArray) v;
+                for (int i = 0; i < a.length(); i++) {
+                    src.add(String.valueOf(a.opt(i)));
+                }
+            } else if (v != null) {
+                for (String x : String.valueOf(v).split(",")) {
+                    if (!x.trim().isEmpty()) {
+                        src.add(x.trim());
+                    }
+                }
+            }
+            JSONArray out = new JSONArray();
+            for (String x : src) {
+                if (out.length() >= max) {
+                    break;
+                }
+                if (!allowed.isEmpty() && !allowed.contains(x)) {
+                    continue;
+                }
+                boolean dup = false;
+                for (int i = 0; i < out.length(); i++) {
+                    if (x.equals(out.optString(i))) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (!dup) {
+                    out.put(x);
+                }
+            }
+            return out;
         }
         String s = v == null ? "" : String.valueOf(v);
         if ("select".equals(type)) {
