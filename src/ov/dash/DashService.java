@@ -1095,6 +1095,13 @@ public class DashService extends Service {
                 o.put("topLastRej", TopWatcher.connected ? TopWatcher.topLastRej : "");
                 o.put("topAccCnt", TopWatcher.topAccCnt);
                 o.put("topRejCnt", TopWatcher.topRejCnt);
+                /* 系统夜间模式（跟设置页 dash.isDark() 同一判定）：前端据此切日/夜显示 */
+                try {
+                    android.app.UiModeManager um = (android.app.UiModeManager) getSystemService(UI_MODE_SERVICE);
+                    o.put("dark", um != null && um.getNightMode() == android.app.UiModeManager.MODE_NIGHT_YES);
+                } catch (Throwable ignore) {
+                    // 取不到就不带这个字段
+                }
             } catch (Throwable ignore) {
                 // 前台状态取不到不影响其他字段
             }
