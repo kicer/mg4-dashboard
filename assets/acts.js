@@ -44,16 +44,6 @@ var ACT = (function () {
             '@outer_door_ivi_window_fully_open', '@outer_door_ivi_window_wind'],
       label: '车窗'
     },
-    winlock: {
-      d: 0,
-      act: 'com.zone.intent.tab.vehiclesettings',
-      a: 'com.zone.hmi.settings/.ui.MainFragmentActivity',
-      nav: ['门窗'],
-      opt: ['锁车自动关窗'],
-      cmd: ['打开锁车自动关窗', '关闭锁车自动关窗'],
-      tgt: ['@outer_door_lock_wrap_1'],
-      label: '锁车自动关窗'
-    },
     drive: {
       d: 0,
       /* tab.driveexperience 直达「驾驶体验」，不点左侧导航——
@@ -123,11 +113,11 @@ var ACT = (function () {
     if (!c) return;
     var parts = [];
 
-    // cmd：cmd 为双值数组 = 开关，按 val 选 [0]开/[1]关；否则按 opt 下标
+    // cmd：双值数组 = 开关，按 val 布尔选 [0]开/[1]关；其余（含两段选择如车灯）按 opt 下标
     if (c.cmd) {
       var cmd;
-      if (c.cmd.length === 2) {
-        cmd = val === true ? c.cmd[0] : (val === false ? c.cmd[1] : null);
+      if (c.cmd.length === 2 && typeof val === 'boolean') {
+        cmd = val ? c.cmd[0] : c.cmd[1];
       } else {
         cmd = (idx >= 0 && idx < c.cmd.length) ? c.cmd[idx] : null;
       }
