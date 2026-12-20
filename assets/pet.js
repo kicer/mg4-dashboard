@@ -259,8 +259,11 @@
      运行时（3 个 js）和模型都在 /sdcard/Download/ov.dash/live2d 下，由设置页「扩展」下载/选择。
      Java 每秒把当前模型 json 的绝对路径塞在 onData 的 l2d 字段里，空串 = 用内置 2D 宠物。
      模型画在独立的 WebGL canvas #l2d 上，位置每帧跟 petPX/petPY，拖动/点击交互不变。 */
-  var L2D_H = 260;                     /* 模型显示高度（设计坐标），调大小改这里 */
+  var L2D_BASE = 260;                  /* 模型显示基准高度（设计坐标） */
+  var L2D_H = 260;                     /* 当前显示高度 = L2D_BASE × l2dScale，缩放改这个然后 reload */
+  var l2dScale = 1.0;                  /* 全局缩放系数 0.02~2，来自 onData.l2dScale */
   var l2dPath = '', l2dLoading = false, l2dApp = null, l2dModel = null;
+  var l2dGen = 0;                      /* 加载代次，异步回调回来时判断是否过时 */
   var l2dFailed = null;                 /* 加载失败过的路径，不每秒重试（换路径/清空才会重来）；
                                            必须 null —— '' 是合法的“清空”值，不能当没失败过 */
 
@@ -320,9 +323,11 @@
   }
 
   function loadL2dModel(path) {
+    /* 加载代次：每次 reload 自增，异步回调回来时若已不是最新代次，丢弃这次结果 */
+    var myGen = ++l2dGen;
     if (l2dModel) { l2dApp.stage.removeChild(l2dModel); l2dModel.destroy(); l2dModel = null; }
     PIXI.live2d.Live2DModel.from(l2dUrl(path)).then(function (m) {
-      if (l2dPath !== path) { m.destroy(); return; }   /* 加载期间又换了模型 */
+      if (l2dPath !== path || myGen !== l2dGen) { m.destroy(); return; }   /* 加载期间又换了模型/缩放 */
       l2dModel = m;
       m.anchor.set(0.5, 0.5);
       m.scale.set(L2D_H / m.height);
@@ -444,6 +449,17 @@
       l2dPath = d.l2d || '';
       l2dFailed = null;
       applyLive2D();
+    }
+    /* 缩放系数变化：只改 L2D_H，然后 reload 模型（跟换模型同一条路径，不另搞缩放逻辑） */
+    if (d.l2dScale !== undefined) {
+      var s = Number(d.l2dScale);
+      if (isFinite(s) && s >= 0.02 && s <= 2 && s !== l2dScale) {
+        l2dScale = s;
+        L2D_H = L2D_BASE * l2dScale;
+        if (l2dPath) {
+          applyLive2D();     /* 已加载就 reload；没加载则 applyLive2D 会走到加载 */
+        }
+      }
     }
   };
 

@@ -852,6 +852,7 @@ public class DashService extends Service {
         cfg.tripMinDur = fresh.tripMinDur;
         cfg.tripMinOdo = fresh.tripMinOdo;
         cfg.live2d = fresh.live2d;
+        cfg.l2dScale = fresh.l2dScale;
         cfg.gearVoiceOn = fresh.gearVoiceOn;
         cfg.gearVoiceP = fresh.gearVoiceP;
         cfg.gearVoiceD = fresh.gearVoiceD;
@@ -1079,6 +1080,7 @@ public class DashService extends Service {
                 o.put("boot", boot());
                 /* Live2D 模型 json 的绝对路径，空串 = 用内置 2D 宠物 */
                 o.put("l2d", cfg.live2d == null ? "" : cfg.live2d);
+                o.put("l2dScale", cfg.l2dScale);
                 o.put("bootPerm", bootPerm);
                 o.put("bootA11y", bootA11y);
                 o.put("bootMedia", bootMedia);

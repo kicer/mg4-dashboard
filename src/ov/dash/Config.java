@@ -37,6 +37,8 @@ final class Config {
     /** Live2D 模型 json 的绝对路径（固定在 Download/ov.dash/live2d/model 下）；
      *  空 = 用内置的 2D 宠物。 */
     String live2d = "";
+    /** Live2D 显示缩放系数：0.02~2（1.0 = 100%）。 */
+    float l2dScale = 1.0f;
 
     /** 行程记录：默认内部目录；选 usb 但没插盘时不降级、不记录。 */
     boolean tripEnabled = true;
@@ -126,6 +128,7 @@ final class Config {
         c.overlayClickable = o.optBoolean("overlayClickable", c.overlayClickable);
         c.mediaCenterReset = o.optBoolean("mediaCenterReset", c.mediaCenterReset);
         c.live2d = o.optString("live2d", c.live2d);
+        c.l2dScale = (float) o.optDouble("l2dScale", c.l2dScale);
         c.steerEnabled = o.optBoolean("steerEnabled", c.steerEnabled);
         JSONObject sk = o.optJSONObject("steerKeys");
         if (sk != null) {
@@ -196,6 +199,7 @@ final class Config {
             o.put("topCheckMs", topCheckMs);
             o.put("overlayClickable", overlayClickable);
             o.put("live2d", live2d == null ? "" : live2d);
+            o.put("l2dScale", l2dScale);
             o.put("steerEnabled", steerEnabled);
             JSONObject sk = new JSONObject();
             for (Map.Entry<String, String> e : steerKeys.entrySet()) {

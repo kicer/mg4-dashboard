@@ -640,6 +640,10 @@
             <div class="v"><button class="val page" id="l2d-model">内置宠物</button></div>
           </div>
           <div class="row">
+            <div class="k">尺寸</div>
+            <div class="v inline"><input type="range" class="uc-range" id="l2d-scale" min="0.02" max="2" step="0.02" style="flex:1"><span class="rnote" id="l2d-scale-note">100%</span></div>
+          </div>
+          <div class="row">
             <div class="k">操作</div>
             <div class="v ver-v">
               <button class="upd solo" id="btn-l2d-install">
@@ -1894,6 +1898,7 @@ function load() {
   renderAbout();
   loadTrips();
   refreshCarCmd();
+  bindL2dScale();
 
   setTimeout(loadPages, 30);
 }
@@ -2021,6 +2026,27 @@ function refreshL2D() {
 }
 
 document.getElementById('btn-l2d-refresh').onclick = refreshL2D;
+
+/* 尺寸滑块：0.02~2（2%~200%） */
+function l2dScaleSync() {
+  var r = document.getElementById('l2d-scale');
+  var n = document.getElementById('l2d-scale-note');
+  var v = (cfg && cfg.l2dScale) || 1.0;
+  r.value = v;
+  n.textContent = Math.round(v * 100) + '%';
+}
+function bindL2dScale() {
+  var r = document.getElementById('l2d-scale');
+  var n = document.getElementById('l2d-scale-note');
+  r.oninput = function () {
+    var v = parseFloat(r.value);
+    if (!isFinite(v)) return;
+    cfg.l2dScale = v;
+    n.textContent = Math.round(v * 100) + '%';
+    markDirty();
+  };
+  l2dScaleSync();
+}
 
 document.getElementById('btn-l2d-install').onclick = function () {
   if (!window.dash || !dash.installLive2D) { toast('预览环境不支持', true); return; }
