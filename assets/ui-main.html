@@ -836,8 +836,8 @@ function drawCardClimate(x, y, w) {
   /* 空调关着也都能点（车机会自己开空调）；只是画成灰的，不拦点击 */
   var acOff = !acPower;
   y = drawAcModeRow('空调模式', x, y, w) + 11;
-  y = drawAcSeg('循环', ['内循环', '自动', '外循环'], ['inner', 'auto', 'outer'], acCycle, 'ac-cycle', x, y, w, true, acOff) + 11;
-  y = drawAcSeg('吹风方向', ['吹脸', '吹脚', '吹窗', '自动'], ['face', 'foot', 'window', 'auto'], acDir, 'ac-dir', x, y, w, true, acOff, 3) + 11;
+  y = drawAcSeg('循环', ['__ic:car_fan_recirculate_2', '自动', '__ic:car_fan_recirculate'], ['inner', 'auto', 'outer'], acCycle, 'ac-cycle', x, y, w, true, acOff) + 11;
+  y = drawAcSeg('风向', ['__ic:car_fan_mid_right', '__ic:car_fan_low_right', '__ic:windshield_defrost_rear', '自动'], ['face', 'foot', 'window', 'auto'], acDir, 'ac-dir', x, y, w, true, acOff, 3) + 11;
   y = drawAcStepper('温度', 'ac-temp', x, y, w, climateTemp + '°C', acOff) + 11;
   /* AUTO 风量时 BLOWING_LEVEL=15（内部值，非档位），显示 AUTO */
   drawAcStepper('风量', 'ac-fan', x, y, w, climateFan === 15 ? 'AUTO' : climateFan + ' 档', acOff);
@@ -903,7 +903,7 @@ function drawAcModeRow(title, x, y, w) {
   ctx.fillStyle = cOn ? '#ffffff' : (pOn ? BTN_TXT : BTN_DIS_TXT);
   ctx.font = '600 16px -apple-system, "Noto Sans CJK SC", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('AC', cx2 + segW / 2, by + 26);
+  ctx.fillText('A/C', cx2 + segW / 2, by + 26);
   cardHit.push({ x: cx2, y: by, w: segW, h: bh, key: 'ac-ac', idx: 2 });
 
   ctx.textAlign = 'left';
@@ -929,6 +929,120 @@ function drawPowerIcon(cx, cy, color) {
   ctx.moveTo(cx, cy + 2);
   ctx.lineTo(cx, cy - 8);
   ctx.stroke();
+}
+
+// 自动生成的 Canvas 图标定义，可直接粘进 ui-main.html
+var ICON_DEFS = {
+  "car_fan_recirculate_2": {
+    "vb": [
+      0.0,
+      -960.0,
+      960.0,
+      960.0
+    ],
+    "paths": [
+      {
+        "d": "m370-360 42-42-27-28h80q48 0 81.5-33.5T580-545q0-48-33.5-81.5T465-660H290v60h175q23 0 39 16t16 39q0 23-16 39t-39 16h-80l27-27-42-43-100 100 100 100ZM260-160q-41 0-75-21.5T134-240H0v-240q0-33 23.5-56.5T80-560h40l60-167q9-24 29.5-38.5T256-780h298q21 0 39.5 10.5T623-741l97 161 167 14q33 3 53 25t20 55v246H826q-17 37-51 58.5T700-160q-41 0-75-21.5T574-240H386q-17 37-51 58.5T260-160Zm0-80q25 0 42.5-17.5T320-300v-20h320v20q0 25 17.5 42.5T700-240q25 0 42.5-17.5T760-300v-20h120v-166l-208-18-117-196H256l-80 220H80v160h120v20q0 25 17.5 42.5T260-240Zm220-230Z",
+        "fillRule": "nonzero",
+        "stroke": null,
+        "strokeWidth": 1.0,
+        "strokeLinecap": null,
+        "strokeLinejoin": null
+      }
+    ]
+  },
+  "car_fan_recirculate": {
+    "vb": [
+      0.0,
+      -960.0,
+      960.0,
+      960.0
+    ],
+    "paths": [
+      {
+        "d": "M480-470ZM260-160q-41 0-75-21.5T134-240H0v-240q0-33 23.5-56.5T80-560h40l60-167q9-24 29.5-38.5T256-780h298q21 0 39.5 10.5T623-741l34 56-55 64-47-79H256l-80 220H80v160h120v20q0 25 17.5 42.5T260-240q25 0 42.5-17.5T320-300v-20h320v20q0 25 17.5 42.5T700-240q25 0 42.5-17.5T760-300v-20h120v-166l-146-13 64-74 89 7q33 3 53 25t20 55v246H826q-17 37-51 58.5T700-160q-41 0-75-21.5T574-240H386q-17 37-51 58.5T260-160Zm140-220 42-42-27-28h198l249-290-45-40-231 270H415l27-28-42-42-100 100 100 100Z",
+        "fillRule": "nonzero",
+        "stroke": null,
+        "strokeWidth": 1.0,
+        "strokeLinecap": null,
+        "strokeLinejoin": null
+      }
+    ]
+  },
+  "windshield_defrost_rear": {
+    "vb": [
+      0.0,
+      -960.0,
+      960.0,
+      960.0
+    ],
+    "paths": [
+      {
+        "d": "M760-240v-80h40v-400H160v400h40v80h-40q-33 0-56.5-23.5T80-320v-400q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v400q0 33-23.5 56.5T800-240h-40Zm-79 102-66-44 13-21q6-9 9-18.5t3-20.5q0-14-5-27t-15-23q-21-21-32.5-48.5T576-398q0-23 6.5-44t18.5-40l13-20 67 44-14 21q-6 9-8.5 18.5T656-398q0 14 5 27t15 23q21 21 32.5 48.5T720-242q0 23-6.5 44T695-158l-14 20Zm-168 0-66-44 13-21q6-9 9-18.5t3-20.5q0-14-5-27t-15-23q-21-21-32.5-48.5T408-398q0-23 6.5-44t18.5-40l13-20 67 44-14 21q-6 9-8.5 18.5T488-398q0 14 5 27t15 23q21 21 32.5 48.5T552-242q0 23-6.5 44T527-158l-14 20Zm-167 0-67-44 14-21q6-9 9-18.5t3-20.5q0-14-5.5-27T284-292q-21-21-32.5-48.5T240-398q0-23 6-44t19-40l14-20 67 44-14 21q-6 8-9 18t-3 21q0 14 5 27t15 23q21 21 32.5 48.5T384-242q0 23-6.5 44T359-158l-13 20Z",
+        "fillRule": "nonzero",
+        "stroke": null,
+        "strokeWidth": 1.0,
+        "strokeLinecap": null,
+        "strokeLinejoin": null
+      }
+    ]
+  },
+  "car_fan_mid_right": {
+    "vb": [
+      0.0,
+      -960.0,
+      960.0,
+      960.0
+    ],
+    "paths": [
+      {
+        "d": "m429-40-69-40 138-240q11-19 29.5-29.5T568-360h92l58-201q10-35 37-57t61-22q48 0 78.5 36.5T916-519l-43 215q-5 28-27.5 46T794-240H545L429-40Zm411-640q-33 0-56.5-23.5T760-760q0-33 23.5-56.5T840-840q33 0 56.5 23.5T920-760q0 33-23.5 56.5T840-680ZM280-480l-56-56 103-104H80v-80h247L223-824l57-56 200 200-200 200Z",
+        "fillRule": "nonzero",
+        "stroke": null,
+        "strokeWidth": 1.0,
+        "strokeLinecap": null,
+        "strokeLinejoin": null
+      }
+    ]
+  },
+  "car_fan_low_right": {
+    "vb": [
+      0.0,
+      -960.0,
+      960.0,
+      960.0
+    ],
+    "paths": [
+      {
+        "d": "m429-40-69-40 138-240q11-19 29.5-29.5T568-360h92l58-201q10-35 37-57t61-22q48 0 78.5 36.5T916-519l-43 215q-5 28-27.5 46T794-240H545L429-40Zm411-640q-33 0-56.5-23.5T760-760q0-33 23.5-56.5T840-840q33 0 56.5 23.5T920-760q0 33-23.5 56.5T840-680ZM280-480 80-680l56-57 104 104v-247h80v247l104-103 56 56-200 200Z",
+        "fillRule": "nonzero",
+        "stroke": null,
+        "strokeWidth": 1.0,
+        "strokeLinecap": null,
+        "strokeLinejoin": null
+      }
+    ]
+  }
+};
+
+function drawAcIcon(name, cx, cy, size, color) {
+  var def = ICON_DEFS[name];
+  if (!def) return false;
+  var vb = def.vb;                      /* [minX, minY, w, h] */
+  var scale = size / Math.max(vb[2], vb[3]);
+  var cxm = vb[0] + vb[2] / 2;
+  var cym = vb[1] + vb[3] / 2;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.translate(-cxm, -cym);
+  ctx.fillStyle = color;
+  for (var i = 0; i < def.paths.length; i++) {
+    var p = def.paths[i];
+    ctx.fill(new Path2D(p.d), p.fillRule || 'nonzero');
+  }
+  ctx.restore();
+  return true;
 }
 
 function drawAcSeg(title, labels, vals, cur, key, x, y, w, soft, disabled, noClickIdx) {
@@ -970,6 +1084,8 @@ function drawAcSeg(title, labels, vals, cur, key, x, y, w, soft, disabled, noCli
 
     if (labels[i] === '__power__') {
       drawPowerIcon(bx + bw / 2, by + bh / 2, txt);
+    } else if (labels[i].indexOf('__ic:') === 0) {
+      drawAcIcon(labels[i].slice(5), bx + bw / 2, by + bh / 2, bh * 0.56, txt);
     } else {
       ctx.fillStyle = txt;
       ctx.font = '600 16px -apple-system, "Noto Sans CJK SC", sans-serif';
@@ -1369,17 +1485,32 @@ window.onData = function (d) {
     } else if (kind === 'cycle') {
       runCmd(val === 'inner' ? '内循环' : (val === 'outer' ? '外循环' : '自动循环'));
     } else if (kind === 'dir') {
-      /* 三键多选；车机只有 5 档（0脸 1脸脚 2脚 3脚窗 4窗），没有"脸+窗"组合，
-         若点亮的是 脸+窗，发最后点的那个方向的单选命令 */
+      /* 三键多选；车机只有 5 档（0脸 1脸脚 2脚 3脚窗 4窗），没有"脸+窗"组合。
+         脚是枢纽：脚+脸、脚+窗都合法，脸+窗不合法。
+         脸+窗同时亮（含三亮）→ 以最后点的键 val 为准：点脸→脸+脚，点窗→脚+窗。 */
       var on0 = acDir[0], on1 = acDir[1], on2 = acDir[2];
-      var faceFoot = on0 && on1;   /* 脸+脚 → 吹脸+吹脚 */
-      var footWin = on1 && on2;    /* 脚+窗 → 吹脚+吹窗 */
       var cmd;
-      if (faceFoot) cmd = '吹脸+吹脚';
-      else if (footWin) cmd = '吹脚+吹窗';
-      else if (val === 'face') cmd = '吹脸';
-      else if (val === 'foot') cmd = '吹脚';
-      else cmd = '吹窗';
+      if (on0 && on2) {
+        /* 脸+窗非法：消解。三亮时脚还亮着，保留脚 + 最后点的键；
+           脸+窗二亮（脚没亮）时，只保留最后点的键（单选） */
+        if (on1) {
+          cmd = (val === 'face') ? '吹脸+吹脚' : '吹脚+吹窗';
+        } else {
+          cmd = (val === 'face') ? '吹脸' : '吹窗';
+        }
+      } else if (on0 && on1) {
+        cmd = '吹脸+吹脚';           /* 脸+脚 */
+      } else if (on1 && on2) {
+        cmd = '吹脚+吹窗';           /* 脚+窗 */
+      } else if (on0) {
+        cmd = '吹脸';
+      } else if (on1) {
+        cmd = '吹脚';
+      } else if (on2) {
+        cmd = '吹窗';
+      } else {
+        cmd = '吹窗';                /* 全关理论上不会走到这（点击会强制单亮） */
+      }
       runCmd(cmd);
     }
   }
