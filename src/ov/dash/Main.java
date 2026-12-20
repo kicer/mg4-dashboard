@@ -469,10 +469,18 @@ public class Main extends Activity {
             return Updater.live2dStatus();
         }
 
-        /** 从 zip 导入模型：解到 live2d/model/<zip 名>/，返回其中的 model3.json 路径。 */
+        /** 从 zip 导入模型（异步）：解到 live2d/model/<zip 名>/，
+         *  完成后回调 window.onLive2DImport(modelJsonPath, bad)。不阻塞 WebView。 */
         @JavascriptInterface
-        public String live2dImportZip(String zipPath) {
-            return Updater.importModelZip(zipPath);
+        public void live2dImportZip(final String zipPath) {
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    String r = "";
+                    try { r = Updater.importModelZip(zipPath); } catch (Throwable t) { r = ""; }
+                    boolean bad = r == null || r.isEmpty();
+                    jsCall2("onLive2DImport", bad ? "" : r, bad);
+                }
+            }, "ovdash-l2dimport").start();
         }
 
         /** 设定/清除当前模型（空串=清除），写 config.json 后热更新。 */

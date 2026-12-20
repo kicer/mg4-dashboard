@@ -2100,14 +2100,19 @@ function openModelSheet() {
   document.getElementById('sheet').className = 'sheet show';
 }
 
-/* zip → 解压到 live2d/model/<名字>/ → 自动启用里面的 model3.json */
+/* zip → 解压到 live2d/model/<名字>/ → 自动启用里面的 model3.json
+   异步：点击后立即关抽屉并提示「正在解压」，完成后走 window.onLive2DImport 回调 */
 function importZip(p) {
   toast('正在解压 ' + p.split('/').pop() + ' …');
-  var r = '';
-  try { r = dash.live2dImportZip(p); } catch (e) { r = ''; }
-  if (!r) { toast('解压失败：没找到 *.model3.json', true); return; }
-  pickModel(r);
+  try { dash.live2dImportZip(p); } catch (e) { toast('导入失败：' + e, true); }
 }
+
+window.onLive2DImport = function (modelPath, bad) {
+  if (bad || !modelPath) { toast('导入失败：没找到 *.model3.json', true); return; }
+  pickModel(modelPath);
+  refreshL2D();
+  toast('导入完成：' + modelPath.split('/').pop() + '（点「保存并应用」生效）');
+};
 
 document.getElementById('l2d-model').onclick = openModelSheet;
 
