@@ -600,6 +600,8 @@ var CARD_PAD = 16;
 var cardHit = [];              /* 命中区，每帧重建 */
 var curLight = 0, curWiper = 0, swLockWin = false, swCharge = false;
 var swWheelHeat = false, swDriverHeat = false, swSentinel = false, swPassengerHeat = false;
+var swVentDriver = false, swVentPassenger = false, swMassDriver = false, swMassPassenger = false;
+var swDrive = false;                   /* 单踏板（无状态字段，本地值） */
 /* 设置卡片显示哪些区块（用户配置的 3 个独立开关） */
 var showSetLight = true, showSetWiper = true, showSetWin = true;
 /* 快捷操作开关：QUICK_SW 是全集（key→文案+状态），quickKeys 是显示哪些/顺序（用户配置 quickSwitches） */
@@ -609,7 +611,12 @@ var QUICK_SW = {
   wirelesscharging:  { label: '无线充电', on: function () { return swCharge; } },
   driverheat:        { label: '主驾加热', on: function () { return swDriverHeat; } },
   sentinel:          { label: '哨兵模式', on: function () { return swSentinel; } },
-  passengerheat:     { label: '副驾加热', on: function () { return swPassengerHeat; } }
+  passengerheat:     { label: '副驾加热', on: function () { return swPassengerHeat; } },
+  ventdriver:        { label: '主驾通风', on: function () { return swVentDriver; } },
+  ventpassenger:     { label: '副驾通风', on: function () { return swVentPassenger; } },
+  massdriver:        { label: '主驾按摩', on: function () { return swMassDriver; } },
+  masspassenger:     { label: '副驾按摩', on: function () { return swMassPassenger; } },
+  drive:             { label: '单踏板', on: function () { return swDrive; } }
 };
 var quickKeys = ['winlock', 'wheelheat', 'wirelesscharging', 'driverheat', 'sentinel', 'passengerheat'];
 var wiperSwSts = 0;     /* WINDOW_FRONT_WIPER_SW_STS 雨刮开关位置：0=OFF/单次 1=INT 2=LO 3=HI */
@@ -1188,6 +1195,16 @@ function optimistic(hit) {
     swSentinel = !swSentinel;
   } else if (hit.key === 'passengerheat') {
     swPassengerHeat = !swPassengerHeat;
+  } else if (hit.key === 'ventdriver') {
+    swVentDriver = !swVentDriver;
+  } else if (hit.key === 'ventpassenger') {
+    swVentPassenger = !swVentPassenger;
+  } else if (hit.key === 'massdriver') {
+    swMassDriver = !swMassDriver;
+  } else if (hit.key === 'masspassenger') {
+    swMassPassenger = !swMassPassenger;
+  } else if (hit.key === 'drive') {
+    swDrive = !swDrive;
   } else if (hit.key === 'wiper') {
     curWiper = hit.idx;
   } else if (hit.key === 'light') {
@@ -1427,6 +1444,10 @@ window.onData = function (d) {
   if (d.STEERING_WHEEL_HEATING_LEVEL != null) swWheelHeat = Number(d.STEERING_WHEEL_HEATING_LEVEL) !== 0;
   if (d.SEAT_HEAT_LEVEL_0 != null) swDriverHeat = Number(d.SEAT_HEAT_LEVEL_0) !== 0;
   if (d.SEAT_HEAT_LEVEL_1 != null) swPassengerHeat = Number(d.SEAT_HEAT_LEVEL_1) !== 0;
+  if (d.SEAT_VENTILATION_0 != null) swVentDriver = Number(d.SEAT_VENTILATION_0) !== 0;
+  if (d.SEAT_VENTILATION_1 != null) swVentPassenger = Number(d.SEAT_VENTILATION_1) !== 0;
+  if (d.SEAT_MASSAGE_POWER_0 != null) swMassDriver = Number(d.SEAT_MASSAGE_POWER_0) !== 0;
+  if (d.SEAT_MASSAGE_POWER_1 != null) swMassPassenger = Number(d.SEAT_MASSAGE_POWER_1) !== 0;
   /* 哨兵模式暂无状态字段：不做真实同步，保持点击后的本地值 */
   if (d.IACINCARTEM != null) inTemp = d.IACINCARTEM;
   if (d.OUTSIDE_TEP != null) outTemp = d.OUTSIDE_TEP;
@@ -1612,6 +1633,11 @@ window.onData = function (d) {
         else if (hit.key === 'driverheat') val = !swDriverHeat;
         else if (hit.key === 'sentinel') val = !swSentinel;
         else if (hit.key === 'passengerheat') val = !swPassengerHeat;
+        else if (hit.key === 'ventdriver') val = !swVentDriver;
+        else if (hit.key === 'ventpassenger') val = !swVentPassenger;
+        else if (hit.key === 'massdriver') val = !swMassDriver;
+        else if (hit.key === 'masspassenger') val = !swMassPassenger;
+        else if (hit.key === 'drive') val = !swDrive;
         optimistic(hit);
         var resp = null;
         try { resp = ACT.fire(hit.key, hit.idx, val); } catch (err) {}
@@ -1626,6 +1652,11 @@ window.onData = function (d) {
           else if (hit.key === 'driverheat') VOICE.say(rep || ('主驾加热' + (val ? '已打开' : '已关闭')));
           else if (hit.key === 'sentinel') VOICE.say(rep || ('哨兵模式' + (val ? '已打开' : '已关闭')));
           else if (hit.key === 'passengerheat') VOICE.say(rep || ('副驾加热' + (val ? '已打开' : '已关闭')));
+          else if (hit.key === 'ventdriver') VOICE.say(rep || ('主驾通风' + (val ? '已打开' : '已关闭')));
+          else if (hit.key === 'ventpassenger') VOICE.say(rep || ('副驾通风' + (val ? '已打开' : '已关闭')));
+          else if (hit.key === 'massdriver') VOICE.say(rep || ('主驾按摩' + (val ? '已打开' : '已关闭')));
+          else if (hit.key === 'masspassenger') VOICE.say(rep || ('副驾按摩' + (val ? '已打开' : '已关闭')));
+          else if (hit.key === 'drive') VOICE.say('单踏板' + (val ? '已打开' : '已关闭'));
           else if (hit.key === 'light') VOICE.say(rep || '车灯' + ACT.reg.light.opt[hit.idx]);
         }
       }
@@ -1660,7 +1691,10 @@ window.onData = function (d) {
       { key: 'showSetWin', label: '车窗控制', type: 'switch', default: true },
       { key: 'quickSwitches', label: '快捷操作', type: 'multi', max: 6,
         options: [['winlock', '锁车关窗'], ['wheelheat', '方向盘热'], ['wirelesscharging', '无线充电'],
-                  ['driverheat', '主驾加热'], ['sentinel', '哨兵模式'], ['passengerheat', '副驾加热']],
+                  ['driverheat', '主驾加热'], ['sentinel', '哨兵模式'], ['passengerheat', '副驾加热'],
+                  ['ventdriver', '主驾通风'], ['ventpassenger', '副驾通风'],
+                  ['massdriver', '主驾按摩'], ['masspassenger', '副驾按摩'],
+                  ['drive', '单踏板']],
         default: ['winlock', 'wheelheat', 'wirelesscharging', 'driverheat', 'sentinel', 'passengerheat'],
         note: '选中快捷操作卡片要显示的项目，并按勾选先后排序' }
     ] },

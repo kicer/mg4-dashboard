@@ -100,6 +100,26 @@ var ACT = (function () {
       cmd: ['副驾座椅加热', '关闭副驾座椅加热'],
       label: '副驾加热'
     },
+    ventdriver: {
+      opt: ['主驾通风'],
+      cmd: ['主驾座椅通风', '关闭主驾座椅通风'],
+      label: '主驾通风'
+    },
+    ventpassenger: {
+      opt: ['副驾通风'],
+      cmd: ['副驾座椅通风', '关闭副驾座椅通风'],
+      label: '副驾通风'
+    },
+    massdriver: {
+      opt: ['主驾按摩'],
+      cmd: ['主驾座椅按摩', '关闭主驾座椅按摩'],
+      label: '主驾按摩'
+    },
+    masspassenger: {
+      opt: ['副驾按摩'],
+      cmd: ['副驾座椅按摩', '关闭副驾座椅按摩'],
+      label: '副驾按摩'
+    },
     sentinel: {
       opt: ['哨兵模式'],
       cmd: ['打开哨兵模式', '关闭哨兵模式'],
