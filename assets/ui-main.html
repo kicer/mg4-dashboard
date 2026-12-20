@@ -599,13 +599,15 @@ var QC_X = 25, QC_Y = 43.5, QC_H = 406;   /* QC_W 在布局常量里；底边对
 var CARD_PAD = 16;
 var cardHit = [];              /* 命中区，每帧重建 */
 var curLight = 0, curWiper = 0, swLockWin = false, swCharge = false;
+var swWheelHeat = false, swDriverHeat = false, swSentinel = false, swPassengerHeat = false;
 var wiperSwSts = 0;     /* WINDOW_FRONT_WIPER_SW_STS 雨刮开关位置：0=OFF/单次 1=INT 2=LO 3=HI */
 
 /* 快捷卡片统一配色 */
 var CARD_BG        = '#eef2f7';
 var CARD_BORDER    = 'rgba(255,255,255,.85)';
-var TAB_ON_BG      = '#143a70';
-var TAB_OFF_TXT    = '#64748b';
+var TAB_TRACK_BG   = '#dfe6ef';
+var TAB_TRACK_BD   = '#cfd8e3';
+var TAB_OFF_TXT    = '#475569';
 var TITLE_COLOR    = '#475569';
 var TITLE_DIS      = '#94a3b8';
 var BTN_BG         = '#ffffff';
@@ -629,13 +631,13 @@ function roundRect(x, y, w, h, r) {
   ctx.closePath();
 }
 
-/* 车灯按钮下标：MASTER_LIGHT_MODE 的值和按钮顺序不同，要反查 val 表 */
+/* 车灯二段高亮：关闭=0；其余（自动1/示宽2/近光3）都显示为自动 */
 function lightIdx() {
-  var v = ACT.reg.light.val;
-  for (var i = 0; i < v.length; i++) {
-    if (v[i] === Number(curLight)) return i;
-  }
-  return -1;
+  return Number(curLight) === 0 ? 0 : 1;
+}
+
+function lightIdxByVal(val) {
+  return Number(val) === 0 ? 0 : 1;
 }
 
 /* 多选一组：标题 + n 个按钮，from 是 opt 起始下标（车窗的 opt[0] 是开关，跳过） */
@@ -645,12 +647,12 @@ function drawCardSeg(title, key, x, y, w, n, from, onIdx) {
   ctx.textAlign = 'left';
   ctx.fillText(title, x, y + 12);
 
-  var by = y + 22, gap = 6, bh = 42;
+  var by = y + 20, gap = 6, bh = 38;
   var bw = (w - gap * (n - 1)) / n;
   for (var i = 0; i < n; i++) {
     var bx = x + i * (bw + gap), idx = from + i;
     var on = (idx === onIdx);
-    roundRect(bx, by, bw, bh, 12);
+    roundRect(bx, by, bw, bh, 10);
     ctx.fillStyle = on ? ACCENT : BTN_BG;
     ctx.fill();
     ctx.strokeStyle = on ? ACCENT : BTN_BORDER;
@@ -658,18 +660,18 @@ function drawCardSeg(title, key, x, y, w, n, from, onIdx) {
     ctx.stroke();
 
     ctx.fillStyle = on ? '#ffffff' : BTN_TXT;
-    ctx.font = '600 16px -apple-system, "Noto Sans CJK SC", sans-serif';
+    ctx.font = '600 15px -apple-system, "Noto Sans CJK SC", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(ACT.reg[key].opt[idx], bx + bw / 2, by + 27);
+    ctx.fillText(ACT.reg[key].opt[idx], bx + bw / 2, by + 25);
     cardHit.push({ x: bx, y: by, w: bw, h: bh, key: key, idx: idx });
   }
   ctx.textAlign = 'left';
   return by + bh;
 }
 
-/* 开关行：整行可点，右侧滑动指示器 */
-function drawCardSwitch(title, key, idx, x, y, w, on) {
-  roundRect(x, y, w, 42, 12);
+/* 小开关卡片：两列三行用 */
+function drawMiniSwitch(title, key, idx, x, y, w, h, on) {
+  roundRect(x, y, w, h, 10);
   ctx.fillStyle = BTN_BG;
   ctx.fill();
   ctx.strokeStyle = BTN_BORDER;
@@ -677,22 +679,26 @@ function drawCardSwitch(title, key, idx, x, y, w, on) {
   ctx.stroke();
 
   ctx.fillStyle = BTN_TXT;
-  ctx.font = '600 16px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.font = '600 13px -apple-system, "Noto Sans CJK SC", sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(title, x + 14, y + 27);
+  ctx.fillText(title, x + 8, y + h / 2 + 5);
 
-  var swW = 46, swH = 26, swX = x + w - 14 - swW, swY = y + 8;
-  roundRect(swX, swY, swW, swH, 13);
+  var swW = 38, swH = 20;
+  var swX = x + w - 7 - swW, swY = y + (h - swH) / 2;
+  roundRect(swX, swY, swW, swH, swH / 2);
   ctx.fillStyle = on ? ACCENT : SW_OFF_BG;
   ctx.fill();
 
-  ctx.fillStyle = '#ffffff';
+  var dotR = 7;
+  var dotX = on ? (swX + swW - 10) : (swX + 10);
+  var dotY = swY + swH / 2;
   ctx.beginPath();
-  ctx.arc(on ? swX + swW - 13 : swX + 13, swY + swH / 2, 11, 0, Math.PI * 2);
+  ctx.arc(dotX, dotY, dotR, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff';
   ctx.fill();
 
-  cardHit.push({ x: x, y: y, w: w, h: 42, key: key, idx: idx });
-  return y + 42;
+  cardHit.push({ x: x, y: y, w: w, h: h, key: key, idx: idx });
+  return y + h;
 }
 
 function drawCard() {
@@ -724,62 +730,105 @@ function drawCard() {
   }
 }
 
-/* 顶部 tab：设置 / 空调 */
-/* tab 栏：贴面板顶部，和 card 一体；选中背景占满整个 tab 区，中间竖线、底部横线 */
+/* 顶部 tab：内嵌胶囊分段器，选中色与下方按钮统一为 ACCENT */
 function drawCardTab(bx, by, bw, bh) {
-  var labels = ['设置', '空调'];
-  var half = bw / 2;
+  var IX = bx + CARD_PAD, IW = bw - CARD_PAD * 2;
+  var ty = by + 8, th = 36;
+  var half = IW / 2;
   var cur = cardTab === 'climate' ? 1 : 0;
-  var r = 18;   /* 面板顶部圆角，选中背景顶部跟它走 */
-  for (var i = 0; i < 2; i++) {
-    var tx = bx + i * half;
-    var on = (i === cur);
-    if (on) {
-      ctx.fillStyle = TAB_ON_BG;
-      ctx.beginPath();
-      if (i === 0) {
-        ctx.moveTo(tx, by + r);
-        ctx.arcTo(tx, by, tx + r, by, r);
-        ctx.lineTo(tx + half, by);
-      } else {
-        ctx.moveTo(tx, by);
-        ctx.lineTo(tx + half - r, by);
-        ctx.arcTo(tx + half, by, tx + half, by + r, r);
-      }
-      ctx.lineTo(tx + half, by + bh);
-      ctx.lineTo(tx, by + bh);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.fillStyle = on ? '#ffffff' : TAB_OFF_TXT;
-    ctx.font = (on ? '600 ' : '500 ') + '17px -apple-system, "Noto Sans CJK SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(labels[i], tx + half / 2, by + bh / 2 + 6);
-    cardHit.push({ x: tx, y: by, w: half, h: bh, key: 'tab', idx: i });
-  }
-  ctx.textAlign = 'left';
 
-  ctx.strokeStyle = 'rgba(15,23,42,.12)';
+  /* 外槽 */
+  roundRect(IX, ty, IW, th, 10);
+  ctx.fillStyle = TAB_TRACK_BG;
+  ctx.fill();
+  ctx.strokeStyle = TAB_TRACK_BD;
   ctx.lineWidth = 1;
-  /* 中间竖线 */
-  ctx.beginPath();
-  ctx.moveTo(bx + half, by + 9);
-  ctx.lineTo(bx + half, by + bh - 9);
   ctx.stroke();
-  /* 底部横线 */
-  ctx.beginPath();
-  ctx.moveTo(bx, by + bh);
-  ctx.lineTo(bx + bw, by + bh);
-  ctx.stroke();
+
+  /* 选中胶囊 */
+  var ax = (cur === 0 ? IX : IX + half) + 2;
+  roundRect(ax, ty + 2, half - 4, th - 4, 8);
+  ctx.fillStyle = ACCENT;
+  ctx.fill();
+
+  ctx.font = '600 15px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = cur === 0 ? '#ffffff' : TAB_OFF_TXT;
+  ctx.fillText('设置', IX + half / 2, ty + th / 2 + 5);
+  ctx.fillStyle = cur === 1 ? '#ffffff' : TAB_OFF_TXT;
+  ctx.fillText('空调', IX + half * 1.5, ty + th / 2 + 5);
+
+  /* 命中区覆盖整个顶部左右半区，便于点击 */
+  cardHit.push({ x: bx, y: by, w: bw / 2, h: bh, key: 'tab', idx: 0 });
+  cardHit.push({ x: bx + bw / 2, y: by, w: bw / 2, h: bh, key: 'tab', idx: 1 });
+  ctx.textAlign = 'left';
 }
 
-/* 设置 tab：原有快捷卡片 */
+/* 设置 tab */
 function drawCardSet(x, y, w) {
-  y = drawCardSeg('车灯模式', 'light', x, y, w, 4, 0, lightIdx()) + 15;
-  y = drawCardSeg('雨刮间歇档位', 'wiper', x, y, w, 4, 0, Number(curWiper)) + 15;
-  y = drawCardSeg('车窗控制', 'win', x, y, w, 3, 0, -1) + 15;
-  y = drawCardSwitch('锁车自动关窗', 'winlock', 0, x, y, w, swLockWin) + 15;
-  drawCardSwitch('无线充电', 'wirelesscharging', 0, x, y, w, swCharge);
+  /* 1. 车灯模式：标题 + 关闭/自动 二段切换（同一行） */
+  var rowH = 38;
+  ctx.font = '600 14px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.fillStyle = TITLE_COLOR;
+  ctx.textAlign = 'left';
+  ctx.fillText('车灯模式', x, y + rowH / 2 + 5);
+
+  var swW = 96, swH = 38, swX = x + w - swW, swY = y;
+  roundRect(swX, swY, swW, swH, 10);
+  ctx.fillStyle = BTN_BG;
+  ctx.fill();
+  ctx.strokeStyle = BTN_BORDER;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  var isOff = Number(curLight) === 0;
+  var actX = isOff ? swX + 2 : swX + swW / 2 + 2;
+  roundRect(actX, swY + 2, swW / 2 - 4, swH - 4, 8);
+  ctx.fillStyle = ACCENT;
+  ctx.fill();
+
+  ctx.font = '600 14px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = isOff ? '#ffffff' : '#64748b';
+  ctx.fillText('关闭', swX + swW / 4, swY + swH / 2 + 5);
+  ctx.fillStyle = isOff ? '#64748b' : '#ffffff';
+  ctx.fillText('自动', swX + swW * 3 / 4, swY + swH / 2 + 5);
+
+  var idxOff = lightIdxByVal(0);
+  var idxAuto = lightIdxByVal(1);
+  if (idxOff >= 0) cardHit.push({ x: swX, y: swY, w: swW / 2, h: swH, key: 'light', idx: idxOff });
+  if (idxAuto >= 0) cardHit.push({ x: swX + swW / 2, y: swY, w: swW / 2, h: swH, key: 'light', idx: idxAuto });
+  ctx.textAlign = 'left';
+  y += rowH + 14;
+
+  /* 2. 雨刮间歇档位 */
+  y = drawCardSeg('雨刮间歇档位', 'wiper', x, y, w, 4, 0, Number(curWiper)) + 12;
+
+  /* 3. 车窗控制 */
+  y = drawCardSeg('车窗控制', 'win', x, y, w, 3, 0, -1) + 12;
+
+  /* 3.5 快捷操作 label */
+  ctx.font = '600 14px -apple-system, "Noto Sans CJK SC", sans-serif';
+  ctx.fillStyle = TITLE_COLOR;
+  ctx.textAlign = 'left';
+  ctx.fillText('快捷操作', x, y + 12);
+  y += 20;
+
+  /* 4. 6 个开关：两列三行
+     从左到右、从上到下：锁车关窗、方向盘加热、无线充电、主驾加热、哨兵模式、副驾加热 */
+  var colGap = 8;
+  var colW = (w - colGap) / 2;
+  var leftX = x;
+  var rightX = x + colW + colGap;
+  var sh = 40;
+  var r1 = y, r2 = y + sh + 6, r3 = y + (sh + 6) * 2;
+
+  drawMiniSwitch('锁车关窗', 'winlock', 0, leftX, r1, colW, sh, swLockWin);
+  drawMiniSwitch('方向盘热', 'wheelheat', 0, rightX, r1, colW, sh, swWheelHeat);
+  drawMiniSwitch('无线充电', 'wirelesscharging', 0, leftX, r2, colW, sh, swCharge);
+  drawMiniSwitch('主驾加热', 'driverheat', 0, rightX, r2, colW, sh, swDriverHeat);
+  drawMiniSwitch('哨兵模式', 'sentinel', 0, leftX, r3, colW, sh, swSentinel);
+  drawMiniSwitch('副驾加热', 'passengerheat', 0, rightX, r3, colW, sh, swPassengerHeat);
 }
 
 /* 空调 tab：开关/AUTO/AC、循环、风向、温度、风量 */
@@ -788,7 +837,7 @@ function drawCardClimate(x, y, w) {
   var acOff = !acPower;
   y = drawAcModeRow('空调模式', x, y, w) + 11;
   y = drawAcSeg('循环', ['内循环', '自动', '外循环'], ['inner', 'auto', 'outer'], acCycle, 'ac-cycle', x, y, w, true, acOff) + 11;
-  y = drawAcSeg('吹风方向', ['吹脸', '吹脚', '吹窗'], ['face', 'foot', 'window'], acDir, 'ac-dir', x, y, w, true, acOff) + 11;
+  y = drawAcSeg('吹风方向', ['吹脸', '吹脚', '吹窗', '自动'], ['face', 'foot', 'window', 'auto'], acDir, 'ac-dir', x, y, w, true, acOff, 3) + 11;
   y = drawAcStepper('温度', 'ac-temp', x, y, w, climateTemp + '°C', acOff) + 11;
   /* AUTO 风量时 BLOWING_LEVEL=15（内部值，非档位），显示 AUTO */
   drawAcStepper('风量', 'ac-fan', x, y, w, climateFan === 15 ? 'AUTO' : climateFan + ' 档', acOff);
@@ -882,7 +931,7 @@ function drawPowerIcon(cx, cy, color) {
   ctx.stroke();
 }
 
-function drawAcSeg(title, labels, vals, cur, key, x, y, w, soft, disabled) {
+function drawAcSeg(title, labels, vals, cur, key, x, y, w, soft, disabled, noClickIdx) {
   ctx.font = '600 14px -apple-system, "Noto Sans CJK SC", sans-serif';
   ctx.fillStyle = disabled ? TITLE_DIS : TITLE_COLOR;
   ctx.textAlign = 'left';
@@ -894,6 +943,7 @@ function drawAcSeg(title, labels, vals, cur, key, x, y, w, soft, disabled) {
   for (var i = 0; i < n; i++) {
     var bx = x + i * (bw + gap);
     var on = (cur instanceof Array) ? !!cur[i] : (vals[i] === cur);
+    var noClick = (noClickIdx != null && i === noClickIdx);
     var fill, stroke, txt;
     if (soft) {
       if (disabled) {
@@ -926,7 +976,9 @@ function drawAcSeg(title, labels, vals, cur, key, x, y, w, soft, disabled) {
       ctx.textAlign = 'center';
       ctx.fillText(labels[i], bx + bw / 2, by + 26);
     }
-    cardHit.push({ x: bx, y: by, w: bw, h: bh, key: key, idx: i, val: vals[i] });
+    if (!noClick) {
+      cardHit.push({ x: bx, y: by, w: bw, h: bh, key: key, idx: i, val: vals[i] });
+    }
   }
   ctx.textAlign = 'left';
   return by + bh;
@@ -983,6 +1035,14 @@ function optimistic(hit) {
     swCharge = !swCharge;
   } else if (hit.key === 'winlock') {
     swLockWin = !swLockWin;
+  } else if (hit.key === 'wheelheat') {
+    swWheelHeat = !swWheelHeat;
+  } else if (hit.key === 'driverheat') {
+    swDriverHeat = !swDriverHeat;
+  } else if (hit.key === 'sentinel') {
+    swSentinel = !swSentinel;
+  } else if (hit.key === 'passengerheat') {
+    swPassengerHeat = !swPassengerHeat;
   } else if (hit.key === 'wiper') {
     curWiper = hit.idx;
   } else if (hit.key === 'light') {
@@ -1051,7 +1111,7 @@ var acPower = false;           /* 空调总开关：false=OFF / true=ON */
 var acAuto = false;            /* 自动模式：ON+AUTO */
 var acAc = false;              /* AC 开关：ON+AC / ON+AC off */
 var acCycle = 'inner';         /* 循环：inner=内循环 / outer=外循环 */
-var acDir = [false, false, false];  /* 风向三键多选：[吹脸, 吹脚, 吹窗] —— 车机 AIRFLOW_MODE 0-4 会同时点亮两个 */
+var acDir = [false, false, false, false];  /* 风向四键：[吹脸, 吹脚, 吹窗, 自动] —— 车机 AIRFLOW_MODE 0-4 会同时点亮两个；7=自动（只显示不可点） */
 var memFan = 3;               /* 记忆风量（MEMORY_BLOWING_LEVEL_2），AUTO 风量下加减的基准 */
 
 function enterClimate() {
@@ -1218,6 +1278,11 @@ window.onData = function (d) {
      8 是唯一的关，其余都当开 —— 以后真出现中间值（比如放了手机的充电中状态）
      也不会被误判成关。 */
   if (d.MPWCSTA != null) swCharge = Number(d.MPWCSTA) !== 8;
+  /* 新增 4 个开关的真实状态 */
+  if (d.STEERING_WHEEL_HEATING_LEVEL != null) swWheelHeat = Number(d.STEERING_WHEEL_HEATING_LEVEL) !== 0;
+  if (d.SEAT_HEAT_LEVEL_0 != null) swDriverHeat = Number(d.SEAT_HEAT_LEVEL_0) !== 0;
+  if (d.SEAT_HEAT_LEVEL_1 != null) swPassengerHeat = Number(d.SEAT_HEAT_LEVEL_1) !== 0;
+  /* 哨兵模式暂无状态字段：不做真实同步，保持点击后的本地值 */
   if (d.IACINCARTEM != null) inTemp = d.IACINCARTEM;
   if (d.OUTSIDE_TEP != null) outTemp = d.OUTSIDE_TEP;
   /* 空调面板：直接反映车机真实值，不过滤（关 AC / AUTO 时该是啥就是啥） */
@@ -1233,10 +1298,13 @@ window.onData = function (d) {
     acCycle = cyc === 0 ? 'inner' : (cyc === 1 ? 'outer' : (cyc === 2 ? 'auto' : acCycle));
   }
   if (d.AIRFLOW_MODE_0 != null) {
-    /* 车机 AIRFLOW_MODE：0吹脸 1吹脸+吹脚 2吹脚 3吹窗+吹脚 4吹窗；
-       其他值（比如关 AC 时的 7）三键都不亮 */
+    /* 车机 AIRFLOW_MODE：0吹脸 1吹脸+吹脚 2吹脚 3吹窗+吹脚 4吹窗；7=自动（只显示，不可点） */
     var af = Number(d.AIRFLOW_MODE_0);
-    acDir = [af === 0 || af === 1, af === 1 || af === 2 || af === 3, af === 3 || af === 4];
+    if (af === 7) {
+      acDir = [false, false, false, true];
+    } else {
+      acDir = [af === 0 || af === 1, af === 1 || af === 2 || af === 3, af === 3 || af === 4, false];
+    }
   }
   syncAcMode();
   if (d.FL_TIRE_PRESSURE != null) tp[0] = d.FL_TIRE_PRESSURE;
@@ -1352,7 +1420,7 @@ window.onData = function (d) {
         acCycle = hit.val;
         acDo('cycle', hit.val);
       } else if (hit.key === 'ac-dir') {
-        /* 用户只能点一个键：点亮的键关掉自己（保持另外两个），没亮的键加上自己 */
+        /* 用户只能点前三个键（自动键不可点）；点亮的键关掉自己，没亮的键加上自己 */
         var i0 = hit.idx === 0, i1 = hit.idx === 1, i2 = hit.idx === 2;
         var was = acDir[hit.idx];
         var n0 = i0 ? !was : acDir[0];
@@ -1360,7 +1428,7 @@ window.onData = function (d) {
         var n2 = i2 ? !was : acDir[2];
         /* 全关视为点了当前唯一的键再点一次 → 回到单吹该方向 */
         if (!n0 && !n1 && !n2) { n0 = i0; n1 = i1; n2 = i2; }
-        acDir = [n0, n1, n2];
+        acDir = [n0, n1, n2, false];
         acDo('dir', hit.val);
       } else if (hit.key === 'ac-temp') {
         climateTemp = Math.min(30, Math.max(16, climateTemp + (hit.idx === 0 ? -1 : 1)));
@@ -1380,19 +1448,25 @@ window.onData = function (d) {
         var val = null;
         if (hit.key === 'wirelesscharging') val = !swCharge;
         else if (hit.key === 'winlock') val = !swLockWin;
+        else if (hit.key === 'wheelheat') val = !swWheelHeat;
+        else if (hit.key === 'driverheat') val = !swDriverHeat;
+        else if (hit.key === 'sentinel') val = !swSentinel;
+        else if (hit.key === 'passengerheat') val = !swPassengerHeat;
         optimistic(hit);
-        var resp = ACT.fire(hit.key, hit.idx, val);
-        /* 手动点卡片也给语音反馈（无线充电 / 雨刮档位 / 锁车关窗） */
+        var resp = null;
+        try { resp = ACT.fire(hit.key, hit.idx, val); } catch (err) {}
+        /* 手动点卡片也给语音反馈（无线充电 / 雨刮档位 / 新加开关） */
         if (typeof VOICE !== 'undefined') {
+          var rep = null;
+          try { rep = JSON.parse(resp).reply; } catch (e) {}
           if (hit.key === 'wirelesscharging') VOICE.say('无线充电' + (val ? '已打开' : '已关闭'));
           else if (hit.key === 'wiper') VOICE.say('雨刮档位' + ['低', '标准', '高', '极高'][hit.idx]);
-          else if (hit.key === 'winlock') VOICE.say('锁车自动关窗' + (val ? '已打开' : '已关闭'));
-          else if (hit.key === 'light') {
-            /* 车灯：用后端返回的 reply 播报真实结果 */
-            var rep = null;
-            try { rep = JSON.parse(resp).reply; } catch (e) {}
-            VOICE.say(rep || '车灯' + ACT.reg.light.opt[hit.idx]);
-          }
+          else if (hit.key === 'winlock') VOICE.say(rep || ('锁车关窗' + (val ? '已打开' : '已关闭')));
+          else if (hit.key === 'wheelheat') VOICE.say(rep || ('方向盘加热' + (val ? '已打开' : '已关闭')));
+          else if (hit.key === 'driverheat') VOICE.say(rep || ('主驾加热' + (val ? '已打开' : '已关闭')));
+          else if (hit.key === 'sentinel') VOICE.say(rep || ('哨兵模式' + (val ? '已打开' : '已关闭')));
+          else if (hit.key === 'passengerheat') VOICE.say(rep || ('副驾加热' + (val ? '已打开' : '已关闭')));
+          else if (hit.key === 'light') VOICE.say(rep || '车灯' + ACT.reg.light.opt[hit.idx]);
         }
       }
       settle = 60;

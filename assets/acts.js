@@ -69,21 +69,15 @@ var ACT = (function () {
     },
     light: {
       d: 0,
-      /* tab.light 直达「灯光 > 外部车灯」，不用点左侧导航。
-         左侧导航是 RecyclerView，滚下去后上方项会被回收出无障碍树，
-         文字和 id 都查不到（实测点过「安全」之后「灯光」就找不到了）。 */
+      /* tab.light 直达「灯光 > 外部车灯」，不用点左侧导航。 */
       act: 'com.zone.intent.tab.light',
       a: 'com.zone.hmi.settings/.ui.MainFragmentActivity',
       nav: [],
-      opt: ['关闭', '示宽', '近光', '自动'],
-      cmd: ['关闭车灯', '打开示廓灯', '打开近光灯', '打开自动大灯'],
-      /* 示宽灯/近光灯是纯图标没有文字，只能用 c_tab_indicator_item_image 的索引；
-         该页正好只有这两个 image，size=2 */
-      tgt: ['@c_tab_indicator_item_text#0', '@c_tab_indicator_item_image#0',
-            '@c_tab_indicator_item_image#1', '@c_tab_indicator_item_text#1'],
-      /* 按钮顺序和 MASTER_LIGHT_MODE 的值不是一回事：
-         关闭=0 自动=1 示宽灯=2 近光灯=3，高亮时要按这张表换算 */
-      val: [0, 2, 3, 1],
+      opt: ['关闭', '自动'],
+      cmd: ['关闭车灯', '打开自动大灯'],
+      tgt: ['@c_tab_indicator_item_text#0', '@c_tab_indicator_item_text#1'],
+      /* 二段：关闭=0 自动=1；示宽(2)/近光(3) 都显示为自动（val 里 1 对自动，2/3 映射成自动档） */
+      val: [0, 1],
       label: '车灯'
     },
     /* 键名用 wirelesscharging 不用 charge：车本身还有充电相关功能，charge 会撞语义 */
@@ -95,6 +89,31 @@ var ACT = (function () {
       /* 开关：开/关两条语义指令，按当前 state 选 */
       cmd: ['打开无线充电', '关闭无线充电'],
       label: '无线充电'
+    },
+    winlock: {
+      opt: ['锁车关窗'],
+      cmd: ['打开锁车自动关窗', '关闭锁车自动关窗'],
+      label: '锁车关窗'
+    },
+    wheelheat: {
+      opt: ['方向盘热'],
+      cmd: ['方向盘加热', '关闭方向盘加热'],
+      label: '方向盘热'
+    },
+    driverheat: {
+      opt: ['主驾加热'],
+      cmd: ['主驾座椅加热', '关闭主驾座椅加热'],
+      label: '主驾加热'
+    },
+    passengerheat: {
+      opt: ['副驾加热'],
+      cmd: ['副驾座椅加热', '关闭副驾座椅加热'],
+      label: '副驾加热'
+    },
+    sentinel: {
+      opt: ['哨兵模式'],
+      cmd: ['打开哨兵模式', '关闭哨兵模式'],
+      label: '哨兵模式'
     }
   };
 
