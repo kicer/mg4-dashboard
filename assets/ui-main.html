@@ -600,6 +600,7 @@ var CARD_PAD = 16;
 var cardHit = [];              /* 命中区，每帧重建 */
 var curLight = 0, curWiper = 0, swLockWin = false, swCharge = false;
 var swWheelHeat = false, swDriverHeat = false, swSentinel = false, swPassengerHeat = false;
+var sceneOn = 0;          /* 当前激活的固定场景 id；0=无。点击切换：开→start，再点→stop */
 var swVentDriver = false, swVentPassenger = false, swMassDriver = false, swMassPassenger = false;
 var swDrive = false;                   /* 单踏板（无状态字段，本地值） */
 /* 设置卡片显示哪些区块（用户配置的 3 个独立开关） */
@@ -611,6 +612,9 @@ var QUICK_SW = {
   wirelesscharging:  { label: '无线充电', on: function () { return swCharge; } },
   driverheat:        { label: '主驾加热', on: function () { return swDriverHeat; } },
   sentinel:          { label: '哨兵模式', on: function () { return swSentinel; } },
+  scene1:            { label: '小憩模式', on: function () { return sceneOn === 1; } },
+  scene11:           { label: '洗车模式', on: function () { return sceneOn === 11; } },
+  scene17:           { label: '离车保电', on: function () { return sceneOn === 17; } },
   passengerheat:     { label: '副驾加热', on: function () { return swPassengerHeat; } },
   ventdriver:        { label: '主驾通风', on: function () { return swVentDriver; } },
   ventpassenger:     { label: '副驾通风', on: function () { return swVentPassenger; } },
@@ -841,13 +845,18 @@ function drawSetQuick(x, y, w) {
   var colW = (w - colGap) / 2;
   var sh = 40;
   var qn = 0;
-  for (var qi = 0; qi < quickKeys.length && qn < 6; qi++) {
+  for (var qi = 0; qi < quickKeys.length && qn < 9; qi++) {
     var qk = String(quickKeys[qi]);
     var qd = QUICK_SW[qk];
     if (!qd) continue;
     var qx = (qn % 2 === 0) ? x : x + colW + colGap;
     var qy = y + (sh + 6) * Math.floor(qn / 2);
-    drawMiniSwitch(qd.label, qk, 0, qx, qy, colW, sh, qd.on());
+    /* 场景项：key 转成 scene、idx=sceneId，方便 touchstart 统一发 /run?scene=<id> */
+    if (qk.indexOf('scene') === 0) {
+      drawMiniSwitch(qd.label, 'scene', parseInt(qk.slice(5), 10), qx, qy, colW, sh, qd.on());
+    } else {
+      drawMiniSwitch(qd.label, qk, 0, qx, qy, colW, sh, qd.on());
+    }
     qn++;
   }
   if (qn === 0) {
@@ -1624,6 +1633,17 @@ window.onData = function (d) {
           climateFan = Math.min(7, Math.max(1, climateFan + (hit.idx === 0 ? -1 : 1)));
         }
         runCmd('空调风速', climateFan);
+      } else if (hit.key === 'scene') {
+        /* 固定场景开关：先翻转 sceneOn，再按新状态发 start/stop */
+        var sid = hit.idx;
+        sceneOn = (sceneOn === sid) ? 0 : sid;
+        var sOn = (sceneOn === sid);
+        var sq = 'scene=' + sid + (sOn ? '&op=start' : '&op=stop');
+        try { dash.run(sq, false); } catch (e2) {}
+        if (typeof VOICE !== 'undefined') {
+          var sl = QUICK_SW['scene' + sid].label;
+          VOICE.say(sOn ? ('正在开启' + sl) : (sl + '已关闭'));
+        }
       } else {
         /* 开关行：把目标状态算好直接传给 fire（acts.js 无状态，避免时序耦合） */
         var val = null;
@@ -1689,12 +1709,13 @@ window.onData = function (d) {
       { key: 'showSetLight', label: '车灯模式', type: 'switch', default: true },
       { key: 'showSetWiper', label: '雨刮间歇档位', type: 'switch', default: true },
       { key: 'showSetWin', label: '车窗控制', type: 'switch', default: true },
-      { key: 'quickSwitches', label: '快捷操作', type: 'multi', max: 6,
+      { key: 'quickSwitches', label: '快捷操作', type: 'multi', max: 9,
         options: [['winlock', '锁车关窗'], ['wheelheat', '方向盘热'], ['wirelesscharging', '无线充电'],
                   ['driverheat', '主驾加热'], ['sentinel', '哨兵模式'], ['passengerheat', '副驾加热'],
                   ['ventdriver', '主驾通风'], ['ventpassenger', '副驾通风'],
                   ['massdriver', '主驾按摩'], ['masspassenger', '副驾按摩'],
-                  ['drive', '单踏板']],
+                  ['drive', '单踏板'],
+                  ['scene1', '小憩模式'], ['scene11', '洗车模式'], ['scene17', '离车保电']],
         default: ['winlock', 'wheelheat', 'wirelesscharging', 'driverheat', 'sentinel', 'passengerheat'],
         note: '选中快捷操作卡片要显示的项目，并按勾选先后排序' }
     ] },
