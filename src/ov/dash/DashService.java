@@ -131,6 +131,7 @@ public class DashService extends Service {
     /** 换挡语音事件：独立的上一帧状态（跟行程库的 lastGear 分开，tripStore 关了也要播报） */
     private int lastEvGear = -999;
     private boolean lastEvHold = false;
+    private int lastEvTurn = 0;   /* 转向灯上一帧：PILOT_DIRCN_IND_LAMP_STS 0关/1左/2右 */
     /** 最近一次采集结果，采集线程写、HTTP 线程读。 */
     private volatile String lastJson;
 
@@ -859,6 +860,8 @@ public class DashService extends Service {
         cfg.gearVoiceR = fresh.gearVoiceR;
         cfg.gearVoiceN = fresh.gearVoiceN;
         cfg.gearVoiceParking = fresh.gearVoiceParking;
+        cfg.gearVoiceLeft = fresh.gearVoiceLeft;
+        cfg.gearVoiceRight = fresh.gearVoiceRight;
         cfg.gearVoiceRFile = fresh.gearVoiceRFile;   /* R 档车外喇叭：别漏，否则保存后内存里还是旧值 */
         if (tripChanged) {
             startTripStore();
@@ -1058,6 +1061,15 @@ public class DashService extends Service {
                     && cfg.gearVoiceParking != null && !cfg.gearVoiceParking.isEmpty()) {
                 HttpFeed.sayCarCmd(cfg.gearVoiceParking);
             }
+        }
+        /* 转向灯：PILOT_DIRCN_IND_LAMP_STS 0关/1左/2右，变化时播报（跟档位同一套语音） */
+        int turn = o.optInt("PILOT_DIRCN_IND_LAMP_STS", 0);
+        if (turn != lastEvTurn) {
+            lastEvTurn = turn;
+            if (!cfg.gearVoiceOn) return;
+            String tt = turn == 1 ? cfg.gearVoiceLeft
+                    : turn == 2 ? cfg.gearVoiceRight : null;
+            if (tt != null && !tt.isEmpty()) HttpFeed.sayCarCmd(tt);
         }
     }
 

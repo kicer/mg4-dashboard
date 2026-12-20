@@ -500,6 +500,8 @@
           <div class="row"><div class="k">R 档</div><div class="v"><input type="text" id="gv-r" placeholder="不播报"><button class="mini gv-play" data-k="R">播放</button></div></div>
           <div class="row"><div class="k">N 档</div><div class="v"><input type="text" id="gv-n" placeholder="不播报"><button class="mini gv-play" data-k="N">播放</button></div></div>
           <div class="row"><div class="k">驻车</div><div class="v"><input type="text" id="gv-parking" placeholder="不播报"><button class="mini gv-play" data-k="Parking">播放</button></div></div>
+          <div class="row"><div class="k">左转</div><div class="v"><input type="text" id="gv-left" placeholder="不播报"><button class="mini gv-play" data-k="Left">播放</button></div></div>
+          <div class="row"><div class="k">右转</div><div class="v"><input type="text" id="gv-right" placeholder="不播报"><button class="mini gv-play" data-k="Right">播放</button></div></div>
           <div class="row"><div class="k">R档车外喇叭</div><div class="v file-row"><button class="val page" id="gv-rfile">(未选择)</button><button class="mini" id="gv-rfile-play">播放</button><button class="mini" id="gv-rfile-clear">清空</button></div></div>
         </div>
 
@@ -1080,7 +1082,7 @@ function renderConfig() {
   var gvDone = {};                       /* 按当前文案已点过合成的 */
   var gvArm = false;                     /* 本次页面里手动点过启用 */
   var gvOk = true;                       /* carcmd 在不在（装且运行） */
-  [['gv-p', 'voiceP'], ['gv-d', 'voiceD'], ['gv-r', 'voiceR'], ['gv-n', 'voiceN'], ['gv-parking', 'voiceParking']].forEach(function (it) {
+  [['gv-p', 'voiceP'], ['gv-d', 'voiceD'], ['gv-r', 'voiceR'], ['gv-n', 'voiceN'], ['gv-parking', 'voiceParking'], ['gv-left', 'voiceLeft'], ['gv-right', 'voiceRight']].forEach(function (it) {
     var input = document.getElementById(it[0]);
     input.value = cfg.trip[it[1]] != null ? cfg.trip[it[1]] : '';
     gvBase[it[0].slice(3)] = input.value;
