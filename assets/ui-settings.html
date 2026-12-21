@@ -716,9 +716,10 @@
       </div>
 
       <div class="box">
-        <div class="box-h"><div class="box-t">显示屏<span class="tag">Display</span></div></div>
+        <div class="box-h"><div class="box-t">硬件配置<span class="tag">Hardware</span></div></div>
         <table class="tbl" id="disp-tbl"></table>
-        <div class="hint" id="disp-hint">CSS = 物理 ÷ dpr</div>
+        <div class="row" style="margin-top:14px"><div class="k">硬件编号</div><div class="v"><span class="url" id="ab-hw" style="word-break:break-all">—</span></div></div>
+        <div class="row"><div class="k">固件时间</div><div class="v"><span class="url" id="ab-hwdate">—</span></div></div>
       </div>
       </div>
     </div>
@@ -861,8 +862,6 @@ function renderDisplays() {
     if (!arr || !arr.length) return;
     /* 低配车 WebView dpr=1.125、2560 屏那台是 1.5（density 随 dpi），写死 1.125 会把 CSS 算大 1.33 倍 */
     var dpr = window.devicePixelRatio || 1.125;
-    var dh = document.getElementById('disp-hint');
-    if (dh) dh.textContent = 'dpr = ' + dpr + '，CSS 尺寸 = 物理 ÷ dpr';
     var h = '<tr><th>屏</th><th>分辨率</th><th>dpi</th><th>CSS</th><th>状态</th></tr>';
     for (var i = 0; i < arr.length; i++) {
       var d = arr[i];
@@ -1302,6 +1301,8 @@ function renderAbout() {
   var root = info.root || '—';
   if (typeof root === 'string') root = root.replace(/^\/storage\/emulated\/0/, '/sdcard');
   document.getElementById('ab-root').textContent = root;
+  document.getElementById('ab-hw').textContent = info.hardwareId || '—';
+  document.getElementById('ab-hwdate').textContent = info.deviceDate || '—';
   renderPerm();
   renderAdb();
 }

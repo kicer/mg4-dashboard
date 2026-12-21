@@ -312,7 +312,7 @@ var EXTRA = {
   /* 媒体字段不在 keys.txt 里（那不是车机信号，是 MediaCenter/MediaSession 拿的） */
   media: ['mediaTitle','mediaArtist','mediaAlbum','mediaSource','mediaPlaying'],
   /* topWins/topLastRej 是字符串化 JSON，原样展示；排查换挡弹窗误判用 */
-  sys: ['_ts','_tick','onDesktop','dark','fgApp','topSrc','topAt','topWins','topLastRej','topAccCnt','topRejCnt']
+  sys: ['deviceId','deviceModel','deviceBuild','deviceDate','_ts','_tick','onDesktop','dark','fgApp','topSrc','topAt','topWins','topLastRej','topAccCnt','topRejCnt']
 };
 
 var MOCK = /[?&]mock\b/.test(location.search);

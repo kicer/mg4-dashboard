@@ -413,6 +413,30 @@ final class Signals {
             // JSON 构造失败不影响其他字段
         }
         try {
+            /* 设备标识与车型信息：都从只读 system property 取，无权限要求。
+               Build.SERIAL 在 Android 11 需特权，统一用 SystemProperties.get。 */
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            java.lang.reflect.Method gm = sp.getMethod("get", String.class);
+            String sn = (String) gm.invoke(null, "ro.serialno");
+            if (sn != null && !sn.isEmpty()) {
+                o.put("deviceId", sn);
+            }
+            String model = (String) gm.invoke(null, "ro.product.model");
+            if (model != null && !model.isEmpty()) {
+                o.put("deviceModel", model);
+            }
+            String build = (String) gm.invoke(null, "ro.build.display.id");
+            if (build != null && !build.isEmpty()) {
+                o.put("deviceBuild", build);
+            }
+            String date = (String) gm.invoke(null, "ro.build.date");
+            if (date != null && !date.isEmpty()) {
+                o.put("deviceDate", date);
+            }
+        } catch (Throwable ignore) {
+            // 读不到就不放这些字段
+        }
+        try {
             o.put("_ts", System.currentTimeMillis());
         } catch (Throwable ignore) {
             // 不可能失败

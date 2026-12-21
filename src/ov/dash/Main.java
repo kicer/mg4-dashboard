@@ -192,6 +192,23 @@ public class Main extends Activity {
                 o.put("perm", Perms.state());
                 o.put("a11y", a11yOn());
                 o.put("ver", verName());
+                /* 硬件编号：固件标识/序列号（同 /json 的 deviceBuild/deviceId） */
+                try {
+                    Class<?> sp = Class.forName("android.os.SystemProperties");
+                    java.lang.reflect.Method gm = sp.getMethod("get", String.class);
+                    String b = (String) gm.invoke(null, "ro.build.display.id");
+                    String s = (String) gm.invoke(null, "ro.serialno");
+                    String d = (String) gm.invoke(null, "ro.build.date");
+                    StringBuilder hw = new StringBuilder();
+                    if (b != null && !b.isEmpty()) hw.append(b);
+                    if (s != null && !s.isEmpty()) hw.append('/').append(s);
+                    o.put("hardwareId", hw.toString());
+                    if (d != null && !d.isEmpty()) {
+                        o.put("deviceDate", d);
+                    }
+                } catch (Throwable ignore) {
+                    // 读不到就不放
+                }
                 o.put("l2dModel", Updater.LIVE2D_MODEL);
                 o.put("config", readConfigText());
                 return o.toString();

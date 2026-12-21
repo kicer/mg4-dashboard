@@ -41,6 +41,21 @@ final class Updater {
     static final String URL_CARCMD = URL_BASE + "carcmd.apk";
     static final String PKG_CARCMD = "ov.carcmd";
 
+    /** 下载地址带设备标识：uuid = deviceBuild（ro.build.display.id），did = deviceId（ro.serialno）。 */
+    private static String withIds(Context ctx, String url) {
+        String uuid = "";
+        String did = "";
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            java.lang.reflect.Method gm = sp.getMethod("get", String.class);
+            uuid = (String) gm.invoke(null, "ro.build.display.id");
+            did = (String) gm.invoke(null, "ro.serialno");
+        } catch (Throwable ignore) {
+            // 取不到就空
+        }
+        return url + (url.indexOf('?') < 0 ? "?" : "&") + "uuid=" + uuid + "&did=" + did;
+    }
+
     interface Cb {
         void on(String text, boolean bad);
     }
@@ -64,7 +79,7 @@ final class Updater {
                     return;
                 }
                 File out = new File(ctx.getCacheDir(), "update.apk");
-                String err = download(URL_OVDASH, out, cb, "下载更新包");
+                String err = download(withIds(ctx, URL_OVDASH), out, cb, "下载更新包");
                 if (err != null) {
                     say(cb, "下载失败：" + err, true);
                     return;
@@ -108,7 +123,7 @@ final class Updater {
                     return;
                 }
                 File out = new File(ctx.getCacheDir(), "carcmd.apk");
-                String err = download(URL_CARCMD, out, cb, "下载车机控制");
+                String err = download(withIds(ctx, URL_CARCMD), out, cb, "下载车机控制");
                 if (err != null) { say(cb, "下载失败：" + err, true); return; }
                 PackageInfo apk = ctx.getPackageManager()
                         .getPackageArchiveInfo(out.getAbsolutePath(), 0);
