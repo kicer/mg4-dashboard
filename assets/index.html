@@ -65,8 +65,16 @@
 
   /* ---- 文件浏览 ---- */
   #p-files{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
-  .crumb{display:flex;align-items:center;gap:2px;overflow-x:auto;padding:2px 0 10px;
+  .crumb{display:flex;align-items:center;gap:2px;overflow-x:auto;min-width:0;
     scrollbar-width:none}
+  /* 面包屑行：crumb 占满左侧，右侧固定两个快捷入口（下载 / U 盘），不占新行 */
+  .fbar{display:flex;align-items:center;gap:6px;padding:2px 0 10px}
+  .crumb{flex:1 1 auto}
+  .fnav{flex:0 0 auto;display:flex;gap:4px}
+  .fnav-b{flex:0 0 auto;padding:6px 10px;border:0;border-radius:8px;
+    background:#007aff;color:#fff;font:600 13px/1 inherit;font-family:inherit;
+    cursor:pointer;white-space:nowrap}
+  .fnav-b:active{opacity:.75}
   .crumb::-webkit-scrollbar{display:none}
   .crumb b{flex:0 0 auto;padding:6px 9px;border-radius:8px;background:#fff;color:#007aff;
     font-size:13px;font-weight:400;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.04)}
@@ -218,7 +226,13 @@
 
   <!-- ================= 文件 ================= -->
   <section class="pane" id="p-files">
-    <div class="crumb" id="crumb"></div>
+    <div class="fbar">
+      <div class="crumb" id="crumb"></div>
+      <div class="fnav">
+        <button class="fnav-b" id="fdl">下载</button>
+        <button class="fnav-b" id="fusb" hidden>U盘</button>
+      </div>
+    </div>
     <div class="flist" id="flist"><div class="empty">加载中…</div></div>
     <div class="fstatus" id="fstatus"></div>
     <div class="fsel" id="fsel"></div>
@@ -523,6 +537,7 @@ function ftime(ms) {
 
 function fload(path) {
   fstat('加载中…');
+  fusbCheck();                        /* 每次进文件页都看一眼 U 盘插没插 */
   fetch('/files/list?path=' + encodeURIComponent(path), { cache: 'no-store' })
     .then(function (r) { return r.json(); })
     .then(function (d) {
@@ -539,6 +554,29 @@ function fload(path) {
       fstat(d.truncated ? '目录太大，只显示前 500 项' : '');
     })
     .catch(function (e) { fstat('连接失败：' + e.message, 1); });
+}
+
+/* U 盘快捷入口：有外接卷才显示，没插就隐藏。路径从 /storage 合成列表里取
+   （卷名每支 U 盘不一样，不能写死；/storage 的 emulated 是内部存储，跳过） */
+var fusbPath = '';
+function fusbCheck() {
+  fetch('/files/list?path=' + encodeURIComponent('/storage'), { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var p = '';
+      if (d && d.ok && d.entries) {
+        for (var i = 0; i < d.entries.length; i++) {
+          if (d.entries[i].name !== 'emulated') { p = d.entries[i].path; break; }
+        }
+      }
+      fusbPath = p;
+      var b = document.getElementById('fusb');
+      if (b) b.hidden = !p;
+    })
+    .catch(function () {
+      var b = document.getElementById('fusb');
+      if (b) b.hidden = true;
+    });
 }
 
 function renderCrumb() {
@@ -564,6 +602,13 @@ function renderCrumb() {
   });
   box.scrollLeft = box.scrollWidth;      /* 当前目录滚到最右可见 */
 }
+
+document.getElementById('fusb').addEventListener('click', function () {
+  if (fusbPath) fload(fusbPath);
+});
+document.getElementById('fdl').addEventListener('click', function () {
+  fload(F_HOME);
+});
 
 function renderFlist() {
   var box = document.getElementById('flist');

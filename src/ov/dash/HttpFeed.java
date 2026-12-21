@@ -427,6 +427,13 @@ final class HttpFeed {
             p = FILES_HOME;
         }
         File dir = new File(p);
+        /* /storage 与 /storage/emulated 目录本身 app 无读权限（drwx--x--- shell:everybody），
+           listFiles 返回 null；卷目录（/storage/emulated/0、/storage/<UUID>）可读，
+           这里用 StorageManager 枚举卷合成这两层的目录项 */
+        if ("/storage".equals(p) || "/storage/emulated".equals(p)) {
+            sendJson(s, volumeListing(p));
+            return;
+        }
         if (!dir.exists()) {
             sendJson(s, "{\"ok\":false,\"error\":\"路径不存在\"}");
             return;
@@ -477,6 +484,43 @@ final class HttpFeed {
         }
         sb.append("]}");
         sendJson(s, sb.toString());
+    }
+
+    /** 合成 /storage 与 /storage/emulated 的目录项（这两个目录 app 读不了，卷目录可读） */
+    private String volumeListing(String p) {
+        StringBuilder sb = new StringBuilder(512);
+        sb.append("{\"ok\":true,\"isDir\":true,\"path\":\"").append(jsonEsc(p)).append('\"');
+        sb.append(",\"parent\":");
+        sb.append("/storage".equals(p) ? "\"/\"" : "\"/storage\"");
+        sb.append(",\"truncated\":false,\"entries\":[");
+        int n = 0;
+        try {
+            if ("/storage".equals(p)) {
+                sb.append("{\"name\":\"emulated\",\"path\":\"/storage/emulated\",\"type\":\"dir\",\"mtime\":0}");
+                n++;
+                android.os.storage.StorageManager sm = (android.os.storage.StorageManager)
+                        ctx.getSystemService(Context.STORAGE_SERVICE);
+                if (sm != null) {
+                    for (android.os.storage.StorageVolume v : sm.getStorageVolumes()) {
+                        File d = v.getDirectory();
+                        if (d == null || d.getAbsolutePath().startsWith("/storage/emulated")) {
+                            continue;
+                        }
+                        sb.append(',').append("{\"name\":\"").append(jsonEsc(d.getName()))
+                          .append("\",\"path\":\"").append(jsonEsc(d.getAbsolutePath()))
+                          .append("\",\"type\":\"dir\",\"mtime\":").append(d.lastModified()).append('}');
+                        n++;
+                    }
+                }
+            } else {
+                sb.append("{\"name\":\"0\",\"path\":\"/storage/emulated/0\",\"type\":\"dir\",\"mtime\":0}");
+                n++;
+            }
+        } catch (Throwable ignore) {
+            // 拿不到卷列表就返回已有项
+        }
+        sb.append("]}");
+        return sb.toString();
     }
 
     /** GET /files/get?path= —— 直接吐文件流，支持中文文件名 */
