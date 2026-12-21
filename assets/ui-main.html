@@ -845,7 +845,7 @@ function drawSetQuick(x, y, w) {
   var colW = (w - colGap) / 2;
   var sh = 40;
   var qn = 0;
-  for (var qi = 0; qi < quickKeys.length && qn < 9; qi++) {
+  for (var qi = 0; qi < quickKeys.length; qi++) {
     var qk = String(quickKeys[qi]);
     var qd = QUICK_SW[qk];
     if (!qd) continue;
@@ -1709,7 +1709,7 @@ window.onData = function (d) {
       { key: 'showSetLight', label: '车灯模式', type: 'switch', default: true },
       { key: 'showSetWiper', label: '雨刮间歇档位', type: 'switch', default: true },
       { key: 'showSetWin', label: '车窗控制', type: 'switch', default: true },
-      { key: 'quickSwitches', label: '快捷操作', type: 'multi', max: 9,
+      { key: 'quickSwitches', label: '快捷操作', type: 'multi',
         options: [['winlock', '锁车关窗'], ['wheelheat', '方向盘热'], ['wirelesscharging', '无线充电'],
                   ['driverheat', '主驾加热'], ['sentinel', '哨兵模式'], ['passengerheat', '副驾加热'],
                   ['ventdriver', '主驾通风'], ['ventpassenger', '副驾通风'],
@@ -1717,7 +1717,7 @@ window.onData = function (d) {
                   ['drive', '单踏板'],
                   ['scene1', '小憩模式'], ['scene11', '洗车模式'], ['scene17', '离车保电']],
         default: ['winlock', 'wheelheat', 'wirelesscharging', 'driverheat', 'sentinel', 'passengerheat'],
-        note: '选中快捷操作卡片要显示的项目，并按勾选先后排序' }
+        note: '选中要显示的项目，并按勾选先后排序，注意不要超过窗口高度！' }
     ] },
     { title: '按键配置', items: [
       { key: 'wiperSteerKey', label: '切换雨刮间歇', type: 'select',

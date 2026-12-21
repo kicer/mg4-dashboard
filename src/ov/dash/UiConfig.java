@@ -144,7 +144,7 @@ final class UiConfig {
             return it.opt("default");
         }
         if ("multi".equals(type)) {
-            /* 多选：options 白名单 + 去重 + 保序 + 最多 max 个（默认 6） */
+            /* 多选：options 白名单 + 去重 + 保序；schema 写了 max 才截断，不写不限制 */
             JSONArray opts = it.optJSONArray("options");
             List<String> allowed = new ArrayList<>();
             if (opts != null) {
@@ -156,7 +156,7 @@ final class UiConfig {
                     }
                 }
             }
-            int max = it.optInt("max", 6);
+            int max = it.optInt("max", -1);   /* -1 = 不限制；只有 schema 显式写了 max 才截断 */
             List<String> src = new ArrayList<>();
             if (v instanceof JSONArray) {
                 JSONArray a = (JSONArray) v;
@@ -172,7 +172,7 @@ final class UiConfig {
             }
             JSONArray out = new JSONArray();
             for (String x : src) {
-                if (out.length() >= max) {
+                if (max >= 0 && out.length() >= max) {
                     break;
                 }
                 if (!allowed.isEmpty() && !allowed.contains(x)) {
