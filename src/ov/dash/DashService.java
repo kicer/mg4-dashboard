@@ -1759,6 +1759,13 @@ public class DashService extends Service {
             }
             in.close();
             out.close();
+            /* 扫进 MediaStore：Android 11 FUSE 下没索引的共享文件，别的应用（carcmd）读不了 */
+            try {
+                android.media.MediaScannerConnection.scanFile(
+                        this, new String[]{dst.getAbsolutePath()}, null, null);
+            } catch (Throwable ignore) {
+                // 扫描失败不影响拷贝本身
+            }
             Log.e(TAG, "asset copied: " + name);
         } catch (Throwable t) {
             Log.e(TAG, "copy asset fail " + name + ": " + t);
