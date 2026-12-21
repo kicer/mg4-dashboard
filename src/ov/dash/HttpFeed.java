@@ -627,6 +627,13 @@ final class HttpFeed {
             return;
         }
         Log.e(TAG, "files put " + dst + " " + got + "B");
+        /* 写完后扫进 MediaStore：FUSE 共享存储下没有索引的文件，别的应用（carcmd）读不了 */
+        try {
+            android.media.MediaScannerConnection.scanFile(
+                    ctx, new String[]{dst.getAbsolutePath()}, null, null);
+        } catch (Throwable ignore) {
+            // 扫描失败不影响上传本身
+        }
         sendJson(s, "{\"ok\":true,\"size\":" + got + "}");
         /* 2D 宠物的 pet.png 只在页面初始化时读一次（?v=时间戳）。
            但 Live2D 生效中 2D 根本不画，没必要重建 WebView（会清曲线）；

@@ -1381,6 +1381,11 @@ public class DashService extends Service {
         if (!petPng.exists()) {
             copyAsset("pet.png", petPng);
         }
+        /* R 档车外喇叭默认音频：放一份到 Download/ov.dash（没就拷，不覆盖用户自己的） */
+        File dididi = new File(dlDir, "dididi.ogg");
+        if (!dididi.exists()) {
+            copyAsset("dididi.ogg", dididi);
+        }
     }
 
     /** 当前 APK 的版本名，当作 assets 的同步标记。 */

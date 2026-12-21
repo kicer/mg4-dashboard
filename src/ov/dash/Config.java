@@ -58,7 +58,7 @@ final class Config {
     String gearVoiceLeft = "";    /* 左转语音 */
     String gearVoiceRight = "";   /* 右转语音 */
     /** R 档车外喇叭：档位进 R 时用 carcmd 车外喇叭播这个文件（绝对路径，空=不播）。 */
-    String gearVoiceRFile = "";
+    String gearVoiceRFile = "/sdcard/Download/ov.dash/dididi.ogg";
     /** 短于 minDur 秒且短于 minOdo 米的行程判为无效（挪车/试档），直接丢弃。 */
     int tripMinDur = 30;
     int tripMinOdo = 100;
