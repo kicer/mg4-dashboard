@@ -343,9 +343,12 @@
     transition:transform .2s ease;z-index:9;display:-webkit-flex;display:flex;
     -webkit-flex-direction:column;flex-direction:column}
   .sheet.show{-webkit-transform:translateY(0);transform:translateY(0)}
-  .sheet-h{padding:18px 34px 10px;font-size:19px;color:var(--text2);display:flex;align-items:center;justify-content:space-between}
-  .sheet-rf{border:0;background:none;padding:4px;margin:-4px;color:var(--text3);line-height:0;cursor:pointer}
+  .sheet-h{padding:18px 34px 10px;font-size:19px;color:var(--text2);display:flex;align-items:center}
+  .sheet-rf{border:0;background:none;padding:4px;margin:0 10px 0 -4px;color:var(--text3);line-height:0;cursor:pointer}
   .sheet-rf svg{display:block}
+  .sheet-rft{margin-left:12px;font-size:15px;color:var(--text3)}
+  .sheet-rf.spin svg{animation:rfspin .6s linear}
+  @keyframes rfspin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
   .sheet-b{overflow-y:auto;padding:0 20px 22px}
   .sheet-g{padding:16px 20px 6px;font-size:15px;color:var(--text4)}
   .sheet-i{padding:17px 20px;font-size:19px;color:var(--text);border-radius:10px;cursor:pointer}
@@ -732,7 +735,7 @@
 <div class="toast" id="toast"></div>
 <div class="mask" id="mask"></div>
 <div class="sheet" id="sheet">
-  <div class="sheet-h"><span id="sheet-h-t">选择</span><button class="sheet-rf" id="sheet-rf" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button></div>
+  <div class="sheet-h"><button class="sheet-rf" id="sheet-rf" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button><span id="sheet-h-t">选择</span><span class="sheet-rft" id="sheet-rf-t"></span></div>
   <div class="sheet-b" id="sheet-b"></div>
 </div>
 
@@ -824,6 +827,7 @@ function switchTab(name) {
 /* ---------- 底部抽屉 ---------- */
 function openSheet(title, cur, onPick, list, refresh) {
   document.getElementById('sheet-h-t').textContent = title;
+  document.getElementById('sheet-rf-t').textContent = '';   /* 清掉上次的刷新提示 */
   /* 刷新按钮只在文件选择抽屉出现：refresh 是重新扫盘的函数，没有就藏起来 */
   sheetRefresh = refresh || null;
   document.getElementById('sheet-rf').hidden = !refresh;
@@ -864,30 +868,48 @@ function closeSheet() {
 var fileCache = {};
 var sheetRefresh = null;
 
+/* 刷新按钮转一圈（给点反馈） */
+function rfSpin() {
+  var rf = document.getElementById('sheet-rf');
+  rf.className = 'sheet-rf spin';
+  setTimeout(function () { rf.className = 'sheet-rf'; }, 600);
+}
+
+/* 标题旁的小字提示（轻量，不遮列表）；不自动消失，下次开抽屉时清 */
+function rfMsg(txt) {
+  var e = document.getElementById('sheet-rf-t');
+  if (e) e.textContent = txt;
+}
+
 /* 文件选择抽屉：抽屉立即展开；有缓存直接用（不扫盘），没缓存才异步扫一次。
    refresh = 重新扫盘并重绘。 */
 function openFileSheet(title, cur, onPick, acceptCsv) {
   var key = acceptCsv || '';
-  function scan() {
+  function refresh() {
+    rfSpin();
+    scan(true);
+  }
+  function scan(showToast) {
     var list = [];
     try { list = JSON.parse(dash.files(key, '', '')); } catch (e) { list = []; }
     fileCache[key] = list;
     if (list.length) {
-      openSheet(title, cur, onPick, list, scan);
+      openSheet(title, cur, onPick, list, refresh);
     } else {
-      sheetRefresh = scan;
+      sheetRefresh = refresh;
       document.getElementById('sheet-rf').hidden = false;
       var b = document.getElementById('sheet-b');
       b.innerHTML = '';
       b.appendChild(el('div', 'sheet-i',
               key ? ('没找到匹配的文件（' + key + '）') : '没找到文件'));
     }
+    if (showToast) rfMsg('已刷新 ' + list.length + ' 个');
   }
   if (fileCache[key]) {
-    openSheet(title, cur, onPick, fileCache[key], scan);
+    openSheet(title, cur, onPick, fileCache[key], refresh);
   } else {
-    openSheet(title, cur, onPick, [], scan);   /* 抽屉先弹出，别等扫盘 */
-    setTimeout(scan, 30);
+    openSheet(title, cur, onPick, [], refresh);   /* 抽屉先弹出，别等扫盘 */
+    setTimeout(function () { scan(false); }, 30);
   }
 }
 
@@ -963,10 +985,12 @@ function renderScreens() {
         markDirty();
         renderScreens();   /* 刷新后卡片 DOM 会重建，统一重渲染让按钮文字跟上 */
       };
-      /* 列表走 pages 缓存；右上角刷新按钮手动重扫（和文件选择同一个机制） */
+      /* 列表走 pages 缓存；左上角刷新按钮手动重扫（和文件选择同一个机制） */
       var refresh = function () {
+        rfSpin();
         loadPages();
         openSheet('选择页面', cur, pick, pages, refresh);
+        rfMsg('已刷新 ' + pages.length + ' 个');
       };
       openSheet('选择页面', cur, pick, pages, refresh);
     };
@@ -1983,8 +2007,8 @@ for (var si = 0; si < subtabs.length; si++) {
 
 document.getElementById('mask').onclick = closeSheet;
 /* 文件抽屉右上角的刷新：手动重扫（列表平时走 fileCache，不扫盘） */
-document.getElementById('sheet-rf').onclick = function (e) {
-  e.stopPropagation();
+/* 刷新可点区域放大：整个标题行（含刷新图标）都可点 */
+document.querySelector('.sheet-h').onclick = function () {
   if (sheetRefresh) sheetRefresh();
 };
 
