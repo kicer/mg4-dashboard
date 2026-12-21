@@ -1272,11 +1272,16 @@ final class HttpFeed {
         catch (Throwable ignore) {}
     }
 
-    /** 让 carcmd 用车外喇叭播 U 盘音频（8091 /cv?play=）。即发即忘，失败静默。 */
-    static void hornCarCmd(final String path) {
+    /** 让 carcmd 用车外喇叭播 U 盘音频（8091 /cv?play=）：loop=循环播放，直到 /cv?stop=1。即发即忘，失败静默。 */
+    static void hornCarCmd(final String path, boolean loop) {
         if (path == null || path.isEmpty()) return;
-        try { carCmdGet("/cv?play=" + URLEncoder.encode(path, "UTF-8")); }
+        try { carCmdGet("/cv?play=" + URLEncoder.encode(path, "UTF-8") + (loop ? "&loop=1" : "")); }
         catch (Throwable ignore) {}
+    }
+
+    /** 停掉车外喇叭（8091 /cv?stop=1）：离开 R 档时断开循环播放。即发即忘，失败静默。 */
+    static void hornStopCarCmd() {
+        carCmdGet("/cv?stop=1");
     }
 
     /** 共用的即发即忘 GET（8091），失败静默；新线程发，不阻塞调用方。 */

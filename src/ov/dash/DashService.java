@@ -430,6 +430,8 @@ public class DashService extends Service {
         if (observer != null) {
             observer.stopWatching();
         }
+        /* 服务停了：倒车中开始的车外喇叭循环要停，否则没人再喊停 */
+        HttpFeed.hornStopCarCmd();
         destroyAll();
         if (http != null) {
             http.stop();
@@ -1044,11 +1046,14 @@ public class DashService extends Service {
         int gear = o.optInt("GEAR", -999);
         boolean hold = o.optInt("IAUTOHOLDSYSSTS", 0) == 1;
         if (gear != lastEvGear) {
+            int prev = lastEvGear;
             lastEvGear = gear;
+            /* 离开 R：停掉车外喇叭循环（放总开关判断之前，否则关了开关就停不掉） */
+            if (prev == 3 && gear != 3) HttpFeed.hornStopCarCmd();
             if (!cfg.gearVoiceOn) return;   /* 换挡语音总开关：车内文案 + 车外喇叭都受它管 */
-            /* R 档车外喇叭：进 R 且配了音频，跟车内 TTS 一起播（同受总开关限制） */
+            /* R 档车外喇叭：进 R 且配了音频，循环播放直到离开 R（同受总开关限制） */
             if (gear == 3 && cfg.gearVoiceRFile != null && !cfg.gearVoiceRFile.isEmpty()) {
-                HttpFeed.hornCarCmd(cfg.gearVoiceRFile);
+                HttpFeed.hornCarCmd(cfg.gearVoiceRFile, true);
             }
             String text = gear == cfg.gearP ? cfg.gearVoiceP
                     : gear == 3 ? cfg.gearVoiceR
