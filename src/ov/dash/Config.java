@@ -71,6 +71,8 @@ final class Config {
     /** 非智驾领航 */
     boolean pilotEnabled = false;
     boolean pilotLanes = true;
+    int pilotLaneColor = 0;   // 0/1/2 白 3 黄 4 蓝
+    int pilotLaneType = 2;    // 2 实线 3 虚线 4 双实线
 
     final List<Screen> screens = new ArrayList<>();
 
@@ -140,6 +142,8 @@ final class Config {
         if (pl != null) {
             c.pilotEnabled = pl.optBoolean("enabled", c.pilotEnabled);
             c.pilotLanes = pl.optBoolean("lanes", c.pilotLanes);
+            c.pilotLaneColor = pl.optInt("laneColor", c.pilotLaneColor);
+            c.pilotLaneType = pl.optInt("laneType", c.pilotLaneType);
         }
         JSONObject sk = o.optJSONObject("steerKeys");
         if (sk != null) {
@@ -222,6 +226,8 @@ final class Config {
             JSONObject pl = new JSONObject();
             pl.put("enabled", pilotEnabled);
             pl.put("lanes", pilotLanes);
+            pl.put("laneColor", pilotLaneColor);
+            pl.put("laneType", pilotLaneType);
             o.put("pilot", pl);
             JSONObject h = new JSONObject();
             h.put("enabled", httpEnabled);

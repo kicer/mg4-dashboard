@@ -593,7 +593,15 @@
           </div>
           <div class="row">
             <div class="k">车道线</div>
-            <div class="v inline"><span id="pilot-lanes"></span><span class="rnote">启用两侧白色车道线</span></div>
+            <div class="v inline"><span id="pilot-lanes"></span><span class="rnote">启用车身两侧车道线</span></div>
+          </div>
+          <div class="row">
+            <div class="k">车道颜色</div>
+            <div class="v"><span class="seg" id="pilot-lane-color"></span></div>
+          </div>
+          <div class="row">
+            <div class="k">车道类型</div>
+            <div class="v"><span class="seg" id="pilot-lane-type"></span></div>
           </div>
         </div>
       </div>
@@ -1143,6 +1151,12 @@ function renderPilot() {
     cfg.pilot.lanes = v;
     markDirty();
   }));
+  segFill('pilot-lane-color', [[0, '白'], [3, '黄'], [4, '蓝']],
+    function () { return cfg.pilot.laneColor === undefined ? 0 : cfg.pilot.laneColor; },
+    function (v) { cfg.pilot.laneColor = v; markDirty(); });
+  segFill('pilot-lane-type', [[2, '实线'], [3, '虚线'], [4, '双实线']],
+    function () { return cfg.pilot.laneType === undefined ? 2 : cfg.pilot.laneType; },
+    function (v) { cfg.pilot.laneType = v; markDirty(); });
 }
 
 function renderConfig() {
@@ -1991,8 +2005,10 @@ function load() {
   if (!cfg.http) cfg.http = { enabled: false, port: 8090 };
   if (!cfg.refresh) cfg.refresh = 1000;
   if (!cfg.trip) cfg.trip = { enabled: true, storage: 'internal', retainDays: 90, flushSec: 30 };
-  if (!cfg.pilot) cfg.pilot = { enabled: false, lanes: true };
+  if (!cfg.pilot) cfg.pilot = { enabled: false, lanes: true, laneColor: 0, laneType: 2 };
   if (cfg.pilot.lanes === undefined) cfg.pilot.lanes = true;
+  if (cfg.pilot.laneColor === undefined) cfg.pilot.laneColor = 0;
+  if (cfg.pilot.laneType === undefined) cfg.pilot.laneType = 2;
   screensSnap = JSON.stringify(cfg.screens);
   clickSnap = !!cfg.overlayClickable;
 

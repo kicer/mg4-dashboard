@@ -253,6 +253,15 @@ reload: if (!enabled) return;        // disable 时啥都不干
 开机 boot 与长按 MODE 都是「`am start` 拉起 → 延迟 3s → reload」；设置页保存走
 `ACTION_CONFIG → applyConfigLight → reload`，所以关掉「车道线」保存后白线立刻清除。
 
+设置页「车道线颜色」「车道线类型」两个分段控件（`pilot.laneColor` / `pilot.laneType`）：
+
+| 配置 | 值 | 对应 kanzi |
+|---|---|---|
+| 颜色 | 白 0 / 黄 3 / 蓝 4 | `LowLineColor_Left/Right` |
+| 类型 | 实线 2 / 虚线 3 / 双实线 4 | `LowLineType_Left/Right` |
+
+保存后 `reload` 会按新样式重画（验证：蓝+虚线生效）。
+
 开启时灌 §4.1 的「最小基础套餐」（`KanziFeed.set`）：
 
 ```

@@ -12,7 +12,7 @@ final class PilotView {
         启用 pilot 后开机自动 boot 一次「建 task」，之后按键每次只需这一条。 */
     static final String CMD = "am start --display 1 -n com.zone.hmi.pilotview/.ClusterSR";
 
-    private static void run(Context c, String tag, boolean lanes) {
+    private static void run(Context c, String tag, boolean lanes, int color, int type) {
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
@@ -20,7 +20,7 @@ final class PilotView {
                     Log.e(TAG, "pilot " + tag + ": " + (r == null ? "" : r.trim()));
                     /* 等 pilotview 起来、kanzi listener 注册好，再按当前配置重建 UI */
                     try { Thread.sleep(3000); } catch (InterruptedException ignore) { }
-                    reload(c, true, lanes);
+                    reload(c, true, lanes, color, type);
                 } catch (Throwable t) {
                     Log.e(TAG, "pilot " + tag + " fail: " + t);
                 }
@@ -31,11 +31,12 @@ final class PilotView {
     /** 配置变更后的统一入口：根据当前 enabled/lanes 重建 UI。
         disable 时啥都不干（kanzi 是内存态，重启自然清空）。
         以后加新配置项，只在这里加分支，不要在 save 路径分散处理。 */
-    static void reload(Context c, final boolean enabled, final boolean lanes) {
+    static void reload(Context c, final boolean enabled, final boolean lanes,
+                       final int color, final int type) {
         if (!enabled) return;   /* disable 时啥都不干 */
         new Thread(new Runnable() {
             @Override public void run() {
-                if (lanes) drawLanes(c);
+                if (lanes) drawLanes(c, color, type);
                 else clearLanes(c);
             }
         }, "ovdash-pilot-ui").start();
@@ -58,15 +59,15 @@ final class PilotView {
         Log.e(TAG, "pilot lanes cleared");
     }
 
-    /** 最小基础套餐（docs/pilotview.md 第 9 组验证过）：两条白色实线，0~60m。 */
-    private static void drawLanes(Context c) {
+    /** 车道线套餐：两条线，0~60m。颜色/线型由配置决定。 */
+    private static void drawLanes(Context c, int color, int type) {
         KanziFeed.set(c, "Cluster.PilotView.Common.PVState", "i", "1");
         f(c, "Cluster.PilotView.Lane.LowLineC0_Left", 1.75);
         f(c, "Cluster.PilotView.Lane.LowLineC0_Right", -1.75);
-        i(c, "Cluster.PilotView.Lane.LowLineType_Left", 2);
-        i(c, "Cluster.PilotView.Lane.LowLineType_Right", 2);
-        i(c, "Cluster.PilotView.Lane.LowLineColor_Left", 0);
-        i(c, "Cluster.PilotView.Lane.LowLineColor_Right", 0);
+        i(c, "Cluster.PilotView.Lane.LowLineType_Left", type);
+        i(c, "Cluster.PilotView.Lane.LowLineType_Right", type);
+        i(c, "Cluster.PilotView.Lane.LowLineColor_Left", color);
+        i(c, "Cluster.PilotView.Lane.LowLineColor_Right", color);
         f(c, "Cluster.PilotView.Lane.LowLineStart_Left", 0.0);
         f(c, "Cluster.PilotView.Lane.LowLineStart_Right", 0.0);
         f(c, "Cluster.PilotView.Lane.LowLineEnd_Left", 60.0);
@@ -112,14 +113,14 @@ final class PilotView {
         KanziFeed.set(c, k, "i", String.valueOf(v));
     }
 
-    static void onKey(Context c, int keyCode, int type, boolean lanes) {
+    static void onKey(Context c, int keyCode, int type, boolean lanes, int color, int lineType) {
         /* 与 ui-main 的 onSteerKey 一致：type=4 才是「车厂长按」（补发的第二个 DOWN），
            type=3 只是抬手语义、页面也忽略。只认 type=4，一次长按执行一次。 */
         if (keyCode != 515 || type != 4) return;
-        run(c, "key", lanes);
+        run(c, "key", lanes, color, lineType);
     }
 
-    static void boot(Context c, boolean lanes) {
-        run(c, "boot", lanes);
+    static void boot(Context c, boolean lanes, int color, int type) {
+        run(c, "boot", lanes, color, type);
     }
 }

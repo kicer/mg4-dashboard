@@ -365,7 +365,7 @@ public class DashService extends Service {
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
-                        if (cfg.pilotEnabled) PilotView.onKey(DashService.this, keyCode, type, cfg.pilotLanes);
+                        if (cfg.pilotEnabled) PilotView.onKey(DashService.this, keyCode, type, cfg.pilotLanes, cfg.pilotLaneColor, cfg.pilotLaneType);
                         pushSteerKey(keyCode, type);
                     }
                 });
@@ -404,7 +404,7 @@ public class DashService extends Service {
         bgHandler.post(loop);
         Log.e(TAG, "service ready dir=" + baseDir);
         /* 非智驾领航：开机后把 pilotview 的副屏 ClusterSR 拉到后台 */
-        if (cfg.pilotEnabled) PilotView.boot(this, cfg.pilotLanes);
+        if (cfg.pilotEnabled) PilotView.boot(this, cfg.pilotLanes, cfg.pilotLaneColor, cfg.pilotLaneType);
         /* 无障碍连上前先跑一次判定：reboot 后没有事件时 topChecker 不会被执行，
            主屏浮层停在初始隐藏态，直到第一次事件才被拉起。 */
         handler.post(topChecker);
@@ -816,7 +816,7 @@ public class DashService extends Service {
         cfg = Config.load(cfgFile);
         Log.e(TAG, "reload config: refresh=" + cfg.refresh + " screens=" + cfg.screens.size());
         SteerKey.apply(cfg.steerEnabled, cfg.steerKeys);
-        PilotView.reload(this, cfg.pilotEnabled, cfg.pilotLanes);
+        PilotView.reload(this, cfg.pilotEnabled, cfg.pilotLanes, cfg.pilotLaneColor, cfg.pilotLaneType);
         /* 页面已在 onCreate 同步过，这里不再 copyMissingAssets()：
          * 88KB 的写会触发 FileObserver 再 loadScreen 一次，纯属浪费。 */
         buildScreens();
@@ -880,7 +880,9 @@ public class DashService extends Service {
         /* pilot 配置变更后按当前值重建 UI（disable 时 reload 内部直接 return） */
         cfg.pilotEnabled = fresh.pilotEnabled;
         cfg.pilotLanes = fresh.pilotLanes;
-        PilotView.reload(this, cfg.pilotEnabled, cfg.pilotLanes);
+        cfg.pilotLaneColor = fresh.pilotLaneColor;
+        cfg.pilotLaneType = fresh.pilotLaneType;
+        PilotView.reload(this, cfg.pilotEnabled, cfg.pilotLanes, cfg.pilotLaneColor, cfg.pilotLaneType);
         Log.e(TAG, "light config: refresh=" + cfg.refresh
                 + " http=" + cfg.httpEnabled + ":" + cfg.httpPort);
     }
