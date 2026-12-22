@@ -257,3 +257,6 @@ adb logcat -d -s OVDASH:* | grep -E 'a11y ev|display=0|SKIP'
 | 14 | 车速/挡位/驾驶模式 | `Cluster.SpeedValue=88`、`Cluster.Vehicle.VehicleSpeed=66`、`Cluster.Vehicle.VehicleGear=2`（D）、`Cluster.DriveMode=2`（运动） | ⚠️ `DriveMode=2` **背景变红** ✅；车速/挡位 ❌ 没看到（可能在副屏 view） |
 | 15 | 驾驶模式其它值 / 夜景 | `Cluster.DriveMode=4`（节能）、`Cluster.DayNightMode=1`（黑夜主题） | ✅ `DayNightMode=1` **黑夜模式（黑底）**、=0 回白天；`DriveMode=2` 背景**红**、`DriveMode=4` 背景**绿** |
 | 16 | 高配→低配 | `Cluster.CarConfgStatus=0`（0 低配 / 1 高配）；`DriveMode=1`（标准） | ✅ 标准模式背景微蓝；`CarConfgStatus=0` 后**车道线还在**（低配不影响车道线显示） |
+| 17 | 副屏 ClusterSR | `adb shell am start --display 1 -n com.zone.hmi.pilotview/.ClusterSR` **要执行两次**才会从地图模式切到导航模式；切过来后 `mCurrentFocus` = `.ClusterSR`（1280×768）。灌 `ClusterPVState=1` + 白实线基础套餐 + `SpeedValue=88/VehicleSpeed=66/VehicleGear=2(D)` | ✅ **副屏也出现白色车道线**（用户确认）→ 主屏/副屏共用同一个 kanzi 数据模型；车速/挡位 **没出现**：副屏仪表数字是原厂 QNX 那层叠的，Android/kanzi 只画 3D，`SpeedValue/VehicleGear` 灌不出数字 |
+| 18 | 副屏：功能线 + 雷达 PDC | 把主屏验过的挪到副屏：`LowLineFuncStatus_Left=2` / `_Right=4`、`Radar_*`、`PDCStatus_0..19=9` | ✅ 副屏同样出现（雷达弧 + PDC 20 格 + 红闪/蓝实功能线），**主屏也一样**。注意：`LowLineFuncStatus_Left=2 / _Right=4` 画出来是**右蓝实、左红闪** —— 左右是反的（屏幕看过去 vs 车体坐标） |
+| 19 | 左右对调验证 | `LowLineFuncStatus_Left=4`（红闪）/ `Right=2`（蓝实）对调 | ✅ 变成**左蓝实、右红闪** → 证实 `*_Left` 参数画在屏幕右侧（左右是反的） |
