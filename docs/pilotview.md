@@ -220,6 +220,27 @@ pilotview 的 dex 里有整套 **`android.car` / `CarPropertyManager`**（`Vehic
 有意义；灌 `Cluster.Car.*` 这类会跟 VHAL 的实时值打架（实测 `CarColor` 灌 1/2 都不变色、
 `WheelAngle` 0.5/1.0 都看不出 —— 这两个字段没绑/被覆盖）。
 
+### 4.3 启用后自动画两条白色车道线
+
+设置页「非智驾领航」新增 **车道线** 开关（`pilot.lanes`，默认关，`启用车道线开关`）。
+配置变更（设置页保存 / 开机 / 长按）统一走 `PilotView.reload(cfg)` 单一入口：
+
+```
+reload: if (!enabled) return;        // disable 时啥都不干
+        if (lanes) drawLanes(); else clearLanes();   // 以后新增配置项只在这里加分支
+```
+
+开机 boot 与长按 MODE 都是「`am start` 拉起 → 延迟 3s → reload」；设置页保存走
+`ACTION_CONFIG → applyConfigLight → reload`，所以关掉「车道线」保存后白线立刻清除。
+
+开启时灌 §4.1 的「最小基础套餐」（`KanziFeed.set`）：
+
+```
+PVState=1；LowLineC0_Left/Right=±1.75；LowLineType=2 白实线；Start/End=0/60
+```
+
+即**启用后直接出两条白色车道线**，不用手动 `curl /kanzi`。
+
 ## 5. 让它出现在车机菜单里（已验证有效）
 
 `pm set-installer` 改安装渠道就行：

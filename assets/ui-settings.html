@@ -586,14 +586,14 @@
       <div class="subpane" id="sub-pilot">
       <div class="grid2">
         <div class="box">
-          <div class="box-h"><div class="box-t">启动配置</div></div>
+          <div class="box-h"><div class="box-t">功能配置</div></div>
           <div class="row">
             <div class="k">启用</div>
-            <div class="v inline"><span id="pilot-enabled"></span><span class="rnote">实验性功能，只支持非智驾车型</span></div>
+            <div class="v inline"><span id="pilot-enabled"></span><span class="rnote">实验性功能，只支持非智驾车型，长按mode键开启</span></div>
           </div>
           <div class="row">
-            <div class="k">开机拉起</div>
-            <div class="v inline"><span id="pilot-boot"></span><span class="rnote">开机后自动拉起仪表屏后台领航应用</span></div>
+            <div class="k">车道线</div>
+            <div class="v inline"><span id="pilot-lanes"></span><span class="rnote">启用两侧白色车道线</span></div>
           </div>
         </div>
       </div>
@@ -1131,16 +1131,16 @@ function renderSteerKeys() {
 /* ---------- 配置页 ---------- */
 function renderPilot() {
   var pe = document.getElementById('pilot-enabled');
-  var pb = document.getElementById('pilot-boot');
-  if (!pe || !pb) return;
+  var pn = document.getElementById('pilot-lanes');
+  if (!pe || !pn) return;
   pe.innerHTML = '';
   pe.appendChild(mkSwitch(!!cfg.pilot.enabled, function (v) {
     cfg.pilot.enabled = v;
     markDirty();
   }));
-  pb.innerHTML = '';
-  pb.appendChild(mkSwitch(cfg.pilot.boot !== false, function (v) {
-    cfg.pilot.boot = v;
+  pn.innerHTML = '';
+  pn.appendChild(mkSwitch(cfg.pilot.lanes !== false, function (v) {
+    cfg.pilot.lanes = v;
     markDirty();
   }));
 }
@@ -1991,7 +1991,8 @@ function load() {
   if (!cfg.http) cfg.http = { enabled: false, port: 8090 };
   if (!cfg.refresh) cfg.refresh = 1000;
   if (!cfg.trip) cfg.trip = { enabled: true, storage: 'internal', retainDays: 90, flushSec: 30 };
-  if (!cfg.pilot) cfg.pilot = { enabled: false, boot: true };
+  if (!cfg.pilot) cfg.pilot = { enabled: false, lanes: true };
+  if (cfg.pilot.lanes === undefined) cfg.pilot.lanes = true;
   screensSnap = JSON.stringify(cfg.screens);
   clickSnap = !!cfg.overlayClickable;
 

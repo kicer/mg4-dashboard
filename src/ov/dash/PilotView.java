@@ -8,16 +8,19 @@ import android.util.Log;
 final class PilotView {
     private static final String TAG = "OVDASH";
 
-    /** 一条 am start：task 已存在时（开机 pilotBoot 预热过）会 brought-to-front 直接切上来。
-        pilotBoot 负责开机那次「建 task」，之后按键每次只需这一条。 */
+    /** 一条 am start：task 已存在时（开机 boot 预热过）会 brought-to-front 直接切上来。
+        启用 pilot 后开机自动 boot 一次「建 task」，之后按键每次只需这一条。 */
     static final String CMD = "am start --display 1 -n com.zone.hmi.pilotview/.ClusterSR";
 
-    private static void run(Context c, String tag) {
+    private static void run(Context c, String tag, boolean lanes) {
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
                     String r = AdbShell.exec(c, CMD, 12000);
                     Log.e(TAG, "pilot " + tag + ": " + (r == null ? "" : r.trim()));
+                    /* 等 pilotview 起来、kanzi listener 注册好，再按当前配置重建 UI */
+                    try { Thread.sleep(3000); } catch (InterruptedException ignore) { }
+                    reload(c, true, lanes);
                 } catch (Throwable t) {
                     Log.e(TAG, "pilot " + tag + " fail: " + t);
                 }
@@ -25,14 +28,68 @@ final class PilotView {
         }, "ovdash-pilot").start();
     }
 
-    static void onKey(Context c, int keyCode, int type) {
+    /** 配置变更后的统一入口：根据当前 enabled/lanes 重建 UI。
+        disable 时啥都不干（kanzi 是内存态，重启自然清空）。
+        以后加新配置项，只在这里加分支，不要在 save 路径分散处理。 */
+    static void reload(Context c, final boolean enabled, final boolean lanes) {
+        if (!enabled) return;   /* disable 时啥都不干 */
+        new Thread(new Runnable() {
+            @Override public void run() {
+                if (lanes) drawLanes(c);
+                else clearLanes(c);
+            }
+        }, "ovdash-pilot-ui").start();
+    }
+
+    /** 关闭车道线：按 data.xml 默认值复位（第 9 组验证过 → 只剩车模）。 */
+    private static void clearLanes(Context c) {
+        for (String side : new String[]{"Left", "Right"}) {
+            f(c, "Cluster.PilotView.Lane.LowLineC0_" + side, 0.0);
+            f(c, "Cluster.PilotView.Lane.LowLineC1_" + side, 0.0);
+            f(c, "Cluster.PilotView.Lane.LowLineC2_" + side, 0.0);
+            f(c, "Cluster.PilotView.Lane.LowLineC3_" + side, 0.0);
+            i(c, "Cluster.PilotView.Lane.LowLineType_" + side, 0);
+            i(c, "Cluster.PilotView.Lane.LowLineColor_" + side, 0);
+            i(c, "Cluster.PilotView.Lane.LowLineFuncStatus_" + side, 0);
+            f(c, "Cluster.PilotView.Lane.LowLineStart_" + side, 0.0);
+            f(c, "Cluster.PilotView.Lane.LowLineEnd_" + side, 0.0);
+        }
+        i(c, "Cluster.PilotView.Common.PVState", 0);
+        Log.e(TAG, "pilot lanes cleared");
+    }
+
+    /** 最小基础套餐（docs/pilotview.md 第 9 组验证过）：两条白色实线，0~60m。 */
+    private static void drawLanes(Context c) {
+        KanziFeed.set(c, "Cluster.PilotView.Common.PVState", "i", "1");
+        f(c, "Cluster.PilotView.Lane.LowLineC0_Left", 1.75);
+        f(c, "Cluster.PilotView.Lane.LowLineC0_Right", -1.75);
+        i(c, "Cluster.PilotView.Lane.LowLineType_Left", 2);
+        i(c, "Cluster.PilotView.Lane.LowLineType_Right", 2);
+        i(c, "Cluster.PilotView.Lane.LowLineColor_Left", 0);
+        i(c, "Cluster.PilotView.Lane.LowLineColor_Right", 0);
+        f(c, "Cluster.PilotView.Lane.LowLineStart_Left", 0.0);
+        f(c, "Cluster.PilotView.Lane.LowLineStart_Right", 0.0);
+        f(c, "Cluster.PilotView.Lane.LowLineEnd_Left", 60.0);
+        f(c, "Cluster.PilotView.Lane.LowLineEnd_Right", 60.0);
+        Log.e(TAG, "pilot lanes drawn");
+    }
+
+    private static void f(Context c, String k, double v) {
+        KanziFeed.set(c, k, "f", String.valueOf(v));
+    }
+
+    private static void i(Context c, String k, int v) {
+        KanziFeed.set(c, k, "i", String.valueOf(v));
+    }
+
+    static void onKey(Context c, int keyCode, int type, boolean lanes) {
         /* 与 ui-main 的 onSteerKey 一致：type=4 才是「车厂长按」（补发的第二个 DOWN），
            type=3 只是抬手语义、页面也忽略。只认 type=4，一次长按执行一次。 */
         if (keyCode != 515 || type != 4) return;
-        run(c, "key");
+        run(c, "key", lanes);
     }
 
-    static void boot(Context c, boolean enabled) {
-        if (enabled) run(c, "boot");
+    static void boot(Context c, boolean lanes) {
+        run(c, "boot", lanes);
     }
 }

@@ -70,7 +70,7 @@ final class Config {
 
     /** 非智驾领航 */
     boolean pilotEnabled = false;
-    boolean pilotBoot = true;
+    boolean pilotLanes = true;
 
     final List<Screen> screens = new ArrayList<>();
 
@@ -139,7 +139,7 @@ final class Config {
         JSONObject pl = o.optJSONObject("pilot");
         if (pl != null) {
             c.pilotEnabled = pl.optBoolean("enabled", c.pilotEnabled);
-            c.pilotBoot = pl.optBoolean("boot", c.pilotBoot);
+            c.pilotLanes = pl.optBoolean("lanes", c.pilotLanes);
         }
         JSONObject sk = o.optJSONObject("steerKeys");
         if (sk != null) {
@@ -221,7 +221,7 @@ final class Config {
             o.put("steerKeys", sk);
             JSONObject pl = new JSONObject();
             pl.put("enabled", pilotEnabled);
-            pl.put("boot", pilotBoot);
+            pl.put("lanes", pilotLanes);
             o.put("pilot", pl);
             JSONObject h = new JSONObject();
             h.put("enabled", httpEnabled);
