@@ -465,6 +465,7 @@
         <div class="subtab on" data-sub="display">全局设置</div>
         <div class="subtab" data-sub="input">按键及语音</div>
         <div class="subtab" data-sub="trip">行程记录</div>
+        <div class="subtab" data-sub="pilot">非智驾领航</div>
         <div class="subtab" data-sub="uiconfig">用户配置</div>
       </div>
 
@@ -576,6 +577,23 @@
             </button>
             <div class="hint">整个数据目录（页面、配置、数据库）同步到
               <b>Download/ov.dash</b>，导入则反过来覆盖。</div>
+          </div>
+        </div>
+      </div>
+      </div>
+
+      <!-- 非智驾领航 -->
+      <div class="subpane" id="sub-pilot">
+      <div class="grid2">
+        <div class="box">
+          <div class="box-h"><div class="box-t">启动配置</div></div>
+          <div class="row">
+            <div class="k">启用</div>
+            <div class="v inline"><span id="pilot-enabled"></span><span class="rnote">实验性功能，只支持非智驾车型</span></div>
+          </div>
+          <div class="row">
+            <div class="k">开机拉起</div>
+            <div class="v inline"><span id="pilot-boot"></span><span class="rnote">开机后自动拉起仪表屏后台领航应用</span></div>
           </div>
         </div>
       </div>
@@ -1111,6 +1129,22 @@ function renderSteerKeys() {
 }
 
 /* ---------- 配置页 ---------- */
+function renderPilot() {
+  var pe = document.getElementById('pilot-enabled');
+  var pb = document.getElementById('pilot-boot');
+  if (!pe || !pb) return;
+  pe.innerHTML = '';
+  pe.appendChild(mkSwitch(!!cfg.pilot.enabled, function (v) {
+    cfg.pilot.enabled = v;
+    markDirty();
+  }));
+  pb.innerHTML = '';
+  pb.appendChild(mkSwitch(cfg.pilot.boot !== false, function (v) {
+    cfg.pilot.boot = v;
+    markDirty();
+  }));
+}
+
 function renderConfig() {
   /* 旧配置里没有 mediaCenterReset，按默认开启处理，保存时一并写回文件 */
   if (cfg.mediaCenterReset === undefined) cfg.mediaCenterReset = true;
@@ -1957,10 +1991,12 @@ function load() {
   if (!cfg.http) cfg.http = { enabled: false, port: 8090 };
   if (!cfg.refresh) cfg.refresh = 1000;
   if (!cfg.trip) cfg.trip = { enabled: true, storage: 'internal', retainDays: 90, flushSec: 30 };
+  if (!cfg.pilot) cfg.pilot = { enabled: false, boot: true };
   screensSnap = JSON.stringify(cfg.screens);
   clickSnap = !!cfg.overlayClickable;
 
   renderConfig();
+  renderPilot();
   renderSteerKeys();
   renderHttp();
   renderAbout();

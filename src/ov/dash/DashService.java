@@ -365,6 +365,7 @@ public class DashService extends Service {
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (cfg.pilotEnabled) PilotView.onKey(DashService.this, keyCode, type);
                         pushSteerKey(keyCode, type);
                     }
                 });
@@ -402,6 +403,8 @@ public class DashService extends Service {
         bgHandler = new Handler(bgThread.getLooper());
         bgHandler.post(loop);
         Log.e(TAG, "service ready dir=" + baseDir);
+        /* 非智驾领航：开机后把 pilotview 的副屏 ClusterSR 拉到后台 */
+        if (cfg.pilotEnabled && cfg.pilotBoot) PilotView.boot(this, true);
         /* 无障碍连上前先跑一次判定：reboot 后没有事件时 topChecker 不会被执行，
            主屏浮层停在初始隐藏态，直到第一次事件才被拉起。 */
         handler.post(topChecker);

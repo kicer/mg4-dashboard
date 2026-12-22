@@ -32,7 +32,7 @@ final class SteerKey {
      * 508/510 = 右←/→，512/513 = 右↑/↓，514 = 右 CENTER。
      * 这里只是候选全集，实际注册哪些由 Config.steerKeys 决定（off 的不注册）。
      */
-    private static final int[] ALL = {507, 523, 508, 510, 512, 513, 514};
+    private static final int[] ALL = {507, 523, 508, 510, 512, 513, 514, 515};
 
     /** 当前模式："507"→ off / forward / consume，由 DashService 在配置重载后 apply。 */
     private static volatile java.util.Map<String, String> modes;

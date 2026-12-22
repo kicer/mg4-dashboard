@@ -68,6 +68,10 @@ final class Config {
     /** 按键劫持总开关：false 时不监听任何方向盘键。 */
     boolean steerEnabled = true;
 
+    /** 非智驾领航 */
+    boolean pilotEnabled = false;
+    boolean pilotBoot = true;
+
     final List<Screen> screens = new ArrayList<>();
 
     static final class Screen {
@@ -86,7 +90,7 @@ final class Config {
     static Config defaults() {
         Config c = new Config();
         // 方向盘键默认全 forward：保持原来「只旁观提示」的行为，不消费不静默
-        for (int code : new int[]{507, 523, 508, 510, 512, 513, 514}) {
+        for (int code : new int[]{507, 523, 508, 510, 512, 513, 514, 515}) {
             c.steerKeys.put(String.valueOf(code), "forward");
         }
         // 双屏默认都开：主屏只在桌面显示，副屏常显
@@ -132,6 +136,11 @@ final class Config {
         c.live2d = o.optString("live2d", c.live2d);
         c.l2dScale = (float) o.optDouble("l2dScale", c.l2dScale);
         c.steerEnabled = o.optBoolean("steerEnabled", c.steerEnabled);
+        JSONObject pl = o.optJSONObject("pilot");
+        if (pl != null) {
+            c.pilotEnabled = pl.optBoolean("enabled", c.pilotEnabled);
+            c.pilotBoot = pl.optBoolean("boot", c.pilotBoot);
+        }
         JSONObject sk = o.optJSONObject("steerKeys");
         if (sk != null) {
             Iterator<String> it = sk.keys();
@@ -210,6 +219,10 @@ final class Config {
                 sk.put(e.getKey(), e.getValue());
             }
             o.put("steerKeys", sk);
+            JSONObject pl = new JSONObject();
+            pl.put("enabled", pilotEnabled);
+            pl.put("boot", pilotBoot);
+            o.put("pilot", pl);
             JSONObject h = new JSONObject();
             h.put("enabled", httpEnabled);
             h.put("port", httpPort);
