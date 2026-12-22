@@ -86,6 +86,7 @@ public class TopWatcher extends AccessibilityService {
            事件包名 p 只用于日志。 ---- */
         String winDesc = "";
         String found = null;         // 主屏前台窗口包名，读不到时为 null
+        String smallPkg = null;      // 被面积阈值拒的小窗的包（若不是同一个 app 就不管它）
         int evWinId = ev.getWindowId();   // 事件自己那根窗口
         boolean evWinSeen = false;        // 它在窗口列表里吗
         boolean evWinMain = false;        // 它在 display 0 吗
@@ -139,6 +140,8 @@ public class TopWatcher extends AccessibilityService {
                     boolean sizeUnknown = b.width() <= 0 || b.height() <= 0;
                     if (sizeUnknown || cover >= WIN_MIN_COVER) {
                         found = "?".equals(wp) ? p : wp;
+                    } else {
+                        smallPkg = "?".equals(wp) ? p : wp;
                     }
                 }
                 snap.append(']');
@@ -158,6 +161,18 @@ public class TopWatcher extends AccessibilityService {
             String why = evWinSeen ? "not-main-display" : "win-not-listed";
             topLastRej = p + "|" + cls + "|" + why;
             Log.e(TAG, "a11y ev pkg=" + p + " cls=" + cls + " → SKIP " + why);
+            return;
+        }
+
+        /* ---- 同一个 app 的小窗（子面板/弹层）：前台没变，沿用 topPkg ----
+           实测相册点左上角「切换模式」弹个 116×292 子面板（cover=2%），它拿焦点后
+           found=null → 旧逻辑置 null → 浮层盖到全屏相册上。
+           只有「小窗的包 == 当前 topPkg」才沿用；别的 app 的浮窗走下面 NO-FG，
+           照旧置 null → onDesktop=true → 浮层显示，不会出现「小浮窗挂着我再也出不来」。 */
+        if (found == null && smallPkg != null && smallPkg.equals(topPkg)) {
+            topRejCnt++;
+            topLastRej = p + "|" + cls + "|keep " + winDesc;
+            Log.e(TAG, "a11y ev pkg=" + p + " cls=" + cls + " → KEEP " + winDesc);
             return;
         }
 
