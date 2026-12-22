@@ -629,20 +629,33 @@ var SW = {
   scene11:           { label: '洗车模式', scene: 11 },
   scene17:           { label: '离车保电', scene: 17 }
 };
-/* 开关当前状态：布尔开关读本地值 on（每秒被 onData 的车机真值覆盖），场景读 sceneOn */
+/* ---- 本地先改、等车机追上 ----
+   点击后本地值先变，车机执行完（~1.5s）才变，而 onData 每秒一问，最早那几次带的是旧值。
+   HOLD[k] = 挂起截止时间：期内信号与本地不一致就忽略；一致说明车机到了，提前释放；
+   过期后兜底采用真实值（命令失败就自动弹回，不会卡在假状态）。 */
+var HOLD = {};
+var HOLD_MS = 2500;      /* 挂起时长：盖住「车机执行 ~1.5s + onData 1s 一次」的最坏情况 */
+function holdSet(k) {
+  HOLD[k] = Date.now() + HOLD_MS;
+}
+/* 返回 true = 可以采用这次的信号值；same 是「信号值与当前本地值等价」的判断 */
+function holdOk(k, same) {
+  if (Date.now() >= (HOLD[k] || 0)) return true;
+  if (same) { HOLD[k] = 0; return true; }
+  return false;
+}
+/* 开关当前状态：布尔开关读本地值 on（由 onData 的车机真值覆盖），场景读 sceneOn */
 function swOn(k) {
   var s = SW[k];
   if (!s) return false;
   return s.scene != null ? sceneOn === s.scene : !!s.on;
 }
-/* 点击时立刻翻转本地值，返回翻转后的目标状态给 ACT.fire 用。
-   until = 挂起到期时间：车机执行有延迟（~1.5s）+ onData 1s 一问，
-   点击后最早那次 onData 带的是旧值，挂起期内不用它覆盖本地状态。 */
+/* 点击时立刻翻转本地值，返回翻转后的目标状态给 ACT.fire 用 */
 function swFlip(k) {
   var s = SW[k];
   if (!s) return false;
   s.on = !s.on;
-  s.until = Date.now() + 2500;
+  holdSet('sw:' + k);
   return s.on;
 }
 /* quickKeys 是显示哪些/顺序（用户配置 quickSwitches） */
@@ -685,6 +698,14 @@ function lightIdx() {
 
 function lightIdxByVal(val) {
   return Number(val) === 0 ? 0 : 1;
+}
+
+/* 逐位比较两个布尔数组（空调风向四键用） */
+function sameArr(a, b) {
+  for (var i = 0; i < a.length; i++) {
+    if (!!a[i] !== !!b[i]) return false;
+  }
+  return true;
 }
 
 /* 多选一组：标题 + n 个按钮，from 是 opt 起始下标（车窗的 opt[0] 是开关，跳过） */
@@ -1335,23 +1356,28 @@ window.onSteerKey = function (code, type) {
         if (i < 0) i = 0;
         var next = order[(i + 1) % 3];
         acCycle = next;
+        holdSet('acCycle');
         runCmd(next === 'inner' ? '内循环' : (next === 'auto' ? '自动循环' : '外循环'));
         if (typeof VOICE !== 'undefined') VOICE.say(next === 'inner' ? '内循环' : (next === 'auto' ? '自动循环' : '外循环'));
         skText = next === 'inner' ? '内循环' : (next === 'auto' ? '自动循环' : '外循环');
       } else if (code === 512) {
         climateTemp = Math.min(30, climateTemp + 1);
+        holdSet('acTemp');
         runCmd('空调温度', climateTemp);
         skText = '温度 ' + climateTemp + '℃';
       } else if (code === 513) {
         climateTemp = Math.max(16, climateTemp - 1);
+        holdSet('acTemp');
         runCmd('空调温度', climateTemp);
         skText = '温度 ' + climateTemp + '℃';
       } else if (code === 508) {
         climateFan = Math.max(1, climateFan - 1);
+        holdSet('acFan');
         runCmd('空调风速', climateFan);
         skText = '风量 ' + climateFan;
       } else if (code === 510) {
         climateFan = Math.min(7, climateFan + 1);
+        holdSet('acFan');
         runCmd('空调风速', climateFan);
         skText = '风量 ' + climateFan;
       }
@@ -1370,6 +1396,7 @@ window.onSteerKey = function (code, type) {
     wiperKeyAt = Date.now();
     var nextW = (Number(curWiper || 0) + 1) % 4;
     curWiper = nextW;
+    holdSet('wiper');
     ACT.fire('wiper', nextW);
     if (typeof VOICE !== 'undefined') VOICE.say('雨刮档位' + ['低', '标准', '高', '极高'][nextW]);
     settle = 60;
@@ -1429,50 +1456,67 @@ window.onData = function (d) {
   if (d.PILOT_STEERING_ANGLE != null) steer = Number(d.PILOT_STEERING_ANGLE);
   if (d.alt != null) alt = d.alt;
   if (d.IPK_TRIPMETER_TRIP1 != null) trip1 = d.IPK_TRIPMETER_TRIP1;
-  /* 快捷卡片的状态 */
-  if (d.MASTER_LIGHT_MODE != null) curLight = d.MASTER_LIGHT_MODE;
-  if (d.WINDOW_WIPER_SENSITIVITY != null) curWiper = d.WINDOW_WIPER_SENSITIVITY;
+  /* 快捷卡片的状态：点击后本地先变，onData 带旧值回来时靠 holdOk 拦掉 */
+  if (d.MASTER_LIGHT_MODE != null) {
+    /* 卡片只有关闭/自动两档，示宽(2)/近光(3) 都显示成自动，所以按显示档比，不比原始值 */
+    if (holdOk('light', lightIdxByVal(d.MASTER_LIGHT_MODE) === lightIdxByVal(curLight))) {
+      curLight = d.MASTER_LIGHT_MODE;
+    }
+  }
+  if (d.WINDOW_WIPER_SENSITIVITY != null) {
+    if (holdOk('wiper', Number(d.WINDOW_WIPER_SENSITIVITY) === Number(curWiper))) {
+      curWiper = d.WINDOW_WIPER_SENSITIVITY;
+    }
+  }
   if (d.WINDOW_FRONT_WIPER_SW_STS != null) wiperSwSts = Number(d.WINDOW_FRONT_WIPER_SW_STS);
-  /* 快捷开关真实状态：按 SW 表同步（哨兵/单踏板没有状态字段，保持点击后的本地值）
-     挂起期内忽略信号（旧值不覆盖刚翻转的本地值），收到与本地一致的值就提前释放，
-     2.5s 过期后兼底弹回真实状态。 */
+  /* 快捷开关真实状态：按 SW 表同步（哨兵/单踏板没有状态字段，保持点击后的本地值） */
   for (var swk in SW) {
     var swd = SW[swk];
     if (!swd.sig || d[swd.sig] == null) continue;
     var real = swd.isOn ? swd.isOn(d[swd.sig]) : Number(d[swd.sig]) !== 0;
-    if (Date.now() < (swd.until || 0)) {
-      if (real === swd.on) swd.until = 0;
-      continue;
-    }
-    swd.on = real;
+    if (holdOk('sw:' + swk, real === swd.on)) swd.on = real;
   }
   if (d.IACINCARTEM != null) inTemp = d.IACINCARTEM;
   if (d.OUTSIDE_TEP != null) outTemp = d.OUTSIDE_TEP;
-  /* 空调面板：直接反映车机真实值，不过滤（关 AC / AUTO 时该是啥就是啥） */
+  /* 空调面板：直接反映车机真实值，不过滤（关 AC / AUTO 时该是啥就是啥），
+     但点击后同样要挂起等车机追上。 */
   if (d.HVAC_POWER_2 != null) {
     var pv = Number(d.HVAC_POWER_2) === 1;
-    /* 空调开启（从关变开）时自动切到空调控制卡片 */
-    if (pv && !acPower) cardTab = 'climate';
-    acPower = pv;
+    if (holdOk('acPower', pv === acPower)) {
+      /* 空调开启（从关变开）时自动切到空调控制卡片 */
+      if (pv && !acPower) cardTab = 'climate';
+      acPower = pv;
+    }
   }
-  if (d.AC_2 != null) acAc = Number(d.AC_2) === 1;
-  if (d.AUTO_MODE_2 != null) acAuto = Number(d.AUTO_MODE_2) === 1;
-  if (d.SEAT_TEMPE_0 != null) climateTemp = Math.round(Number(d.SEAT_TEMPE_0));
-  if (d.BLOWING_LEVEL_2 != null) climateFan = Number(d.BLOWING_LEVEL_2);
+  if (d.AC_2 != null) {
+    var acv = Number(d.AC_2) === 1;
+    if (holdOk('acAc', acv === acAc)) acAc = acv;
+  }
+  if (d.AUTO_MODE_2 != null) {
+    var auv = Number(d.AUTO_MODE_2) === 1;
+    if (holdOk('acAuto', auv === acAuto)) acAuto = auv;
+  }
+  if (d.SEAT_TEMPE_0 != null) {
+    var tv = Math.round(Number(d.SEAT_TEMPE_0));
+    if (holdOk('acTemp', tv === climateTemp)) climateTemp = tv;
+  }
+  if (d.BLOWING_LEVEL_2 != null) {
+    var fv = Number(d.BLOWING_LEVEL_2);
+    if (holdOk('acFan', fv === climateFan)) climateFan = fv;
+  }
   if (d.MEMORY_BLOWING_LEVEL_2 != null) memFan = Number(d.MEMORY_BLOWING_LEVEL_2);
   if (d.CYCLE_MODE != null) {
     /* 车机：0内循环 1外循环 2自动 */
     var cyc = Number(d.CYCLE_MODE);
-    acCycle = cyc === 0 ? 'inner' : (cyc === 1 ? 'outer' : (cyc === 2 ? 'auto' : acCycle));
+    var cycv = cyc === 0 ? 'inner' : (cyc === 1 ? 'outer' : (cyc === 2 ? 'auto' : null));
+    if (cycv && holdOk('acCycle', cycv === acCycle)) acCycle = cycv;
   }
   if (d.AIRFLOW_MODE_0 != null) {
     /* 车机 AIRFLOW_MODE：0吹脸 1吹脸+吹脚 2吹脚 3吹窗+吹脚 4吹窗；7=自动（只显示，不可点） */
     var af = Number(d.AIRFLOW_MODE_0);
-    if (af === 7) {
-      acDir = [false, false, false, true];
-    } else {
-      acDir = [af === 0 || af === 1, af === 1 || af === 2 || af === 3, af === 3 || af === 4, false];
-    }
+    var dirv = (af === 7) ? [false, false, false, true]
+      : [af === 0 || af === 1, af === 1 || af === 2 || af === 3, af === 3 || af === 4, false];
+    if (holdOk('acDir', sameArr(dirv, acDir))) acDir = dirv;
   }
   syncAcMode();
   if (d.FL_TIRE_PRESSURE != null) tp[0] = d.FL_TIRE_PRESSURE;
@@ -1577,6 +1621,7 @@ window.onData = function (d) {
       } else if (hit.key === 'ac-power') {
         /* 空调开关只开关空调，和 AC 无关 */
         acPower = !acPower;
+        holdSet('acPower');
         runCmd(acPower ? '打开空调' : '关闭空调');
         syncAcMode();
       } else if (hit.key === 'ac-auto') {
@@ -1588,10 +1633,12 @@ window.onData = function (d) {
           acAuto = false;
           runCmd('关闭自动空调');
         }
+        holdSet('acAuto');
         syncAcMode();
       } else if (hit.key === 'ac-ac') {
         /* AC 键只开关 AC */
         acAc = !acAc;
+        holdSet('acAc');
         runCmd(acAc ? '打开AC' : '关闭AC');
         syncAcMode();
       } else if (hit.key === 'ac-cycle') {
@@ -1601,6 +1648,7 @@ window.onData = function (d) {
           return;
         }
         acCycle = hit.val;
+        holdSet('acCycle');
         acDo('cycle', hit.val);
       } else if (hit.key === 'ac-dir') {
         /* 用户只能点前三个键（自动键不可点）；点亮的键关掉自己，没亮的键加上自己 */
@@ -1612,9 +1660,11 @@ window.onData = function (d) {
         /* 全关视为点了当前唯一的键再点一次 → 回到单吹该方向 */
         if (!n0 && !n1 && !n2) { n0 = i0; n1 = i1; n2 = i2; }
         acDir = [n0, n1, n2, false];
+        holdSet('acDir');
         acDo('dir', hit.val);
       } else if (hit.key === 'ac-temp') {
         climateTemp = Math.min(30, Math.max(16, climateTemp + (hit.idx === 0 ? -1 : 1)));
+        holdSet('acTemp');
         runCmd('空调温度', climateTemp);
       } else if (hit.key === 'ac-fan') {
         /* AUTO 风量（BLOWING_LEVEL=15）下没有当前档：以记忆风量 MEMORY_BLOWING_LEVEL_2
@@ -1625,6 +1675,7 @@ window.onData = function (d) {
         } else {
           climateFan = Math.min(7, Math.max(1, climateFan + (hit.idx === 0 ? -1 : 1)));
         }
+        holdSet('acFan');
         runCmd('空调风速', climateFan);
       } else if (hit.key === 'scene') {
         /* 固定场景开关：先翻转 sceneOn，再按新状态发 start/stop */
@@ -1645,8 +1696,8 @@ window.onData = function (d) {
         var oq = SW[hit.key] || null;
         var val = null;
         if (oq && oq.scene == null) val = swFlip(hit.key);
-        else if (hit.key === 'wiper') curWiper = hit.idx;
-        else if (hit.key === 'light') curLight = ACT.reg.light.val[hit.idx];
+        else if (hit.key === 'wiper') { curWiper = hit.idx; holdSet('wiper'); }
+        else if (hit.key === 'light') { curLight = ACT.reg.light.val[hit.idx]; holdSet('light'); }
         var resp = null;
         try { resp = ACT.fire(hit.key, hit.idx, val); } catch (err) {}
         /* 手动点卡片也给语音反馈：后端有 reply 就用它，否则拼固定文案 */
