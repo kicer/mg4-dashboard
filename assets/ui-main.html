@@ -598,30 +598,54 @@ function drawInfo() {
 var QC_X = 25, QC_Y = 43.5, QC_H = 406;   /* QC_W 在布局常量里；底边对齐 PLOT_BOT */
 var CARD_PAD = 16;
 var cardHit = [];              /* 命中区，每帧重建 */
-var curLight = 0, curWiper = 0, swLockWin = false, swCharge = false;
-var swWheelHeat = false, swDriverHeat = false, swSentinel = false, swPassengerHeat = false;
+var curLight = 0, curWiper = 0;
 var sceneOn = 0;          /* 当前激活的固定场景 id；0=无。点击切换：开→start，再点→stop */
-var swVentDriver = false, swVentPassenger = false, swMassDriver = false, swMassPassenger = false;
-var swDrive = false;                   /* 单踏板（无状态字段，本地值） */
 /* 设置卡片显示哪些区块（用户配置的 3 个独立开关） */
 var showSetLight = true, showSetWiper = true, showSetWin = true;
-/* 快捷操作开关：QUICK_SW 是全集（key→文案+状态），quickKeys 是显示哪些/顺序（用户配置 quickSwitches） */
-var QUICK_SW = {
-  winlock:           { label: '锁车关窗', on: function () { return swLockWin; } },
-  wheelheat:         { label: '方向盘热', on: function () { return swWheelHeat; } },
-  wirelesscharging:  { label: '无线充电', on: function () { return swCharge; } },
-  driverheat:        { label: '主驾加热', on: function () { return swDriverHeat; } },
-  sentinel:          { label: '哨兵模式', on: function () { return swSentinel; } },
-  scene1:            { label: '小憩模式', on: function () { return sceneOn === 1; } },
-  scene11:           { label: '洗车模式', on: function () { return sceneOn === 11; } },
-  scene17:           { label: '离车保电', on: function () { return sceneOn === 17; } },
-  passengerheat:     { label: '副驾加热', on: function () { return swPassengerHeat; } },
-  ventdriver:        { label: '主驾通风', on: function () { return swVentDriver; } },
-  ventpassenger:     { label: '副驾通风', on: function () { return swVentPassenger; } },
-  massdriver:        { label: '主驾按摩', on: function () { return swMassDriver; } },
-  masspassenger:     { label: '副驾按摩', on: function () { return swMassPassenger; } },
-  drive:             { label: '单踏板', on: function () { return swDrive; } }
+/* 快捷开关表：一处定义，画开关/点击翻转/信号同步/语音文案全从这里读。
+     sig   车机信号字段名；没有 sig 的没有状态字段，只记本地值（哨兵/单踏板）
+     isOn  可选：信号值→布尔，缺省「非 0 即开」
+     say   语音名，缺省用 label
+     noRep 语音不用后端 reply，只说固定文案（无线充电/单踏板没有 reply）
+     scene 固定场景 id：状态由 sceneOn 互斥表达，不是布尔开关
+   加一个开关 = 这张表加一行（用户配置的 multi 选项另需加，label 同此）。 */
+var SW = {
+  winlock:           { label: '锁车关窗', sig: 'DOOR_LOCK_CLOSE_WINDOW_STATUS',
+                       isOn: function (v) { return Number(v) === 1; } },
+  wheelheat:         { label: '方向盘热', say: '方向盘加热', sig: 'STEERING_WHEEL_HEATING_LEVEL' },
+  /* MPWCSTA 8=关 1=开（实测来回切换一一对应）。8 是唯一的关，其余都当开 ——
+     以后真出现中间值（比如放了手机的充电中状态）也不会被误判成关。 */
+  wirelesscharging:  { label: '无线充电', sig: 'MPWCSTA', noRep: true,
+                       isOn: function (v) { return Number(v) !== 8; } },
+  driverheat:        { label: '主驾加热', sig: 'SEAT_HEAT_LEVEL_0' },
+  sentinel:          { label: '哨兵模式' },
+  passengerheat:     { label: '副驾加热', sig: 'SEAT_HEAT_LEVEL_1' },
+  ventdriver:        { label: '主驾通风', sig: 'SEAT_VENTILATION_0' },
+  ventpassenger:     { label: '副驾通风', sig: 'SEAT_VENTILATION_1' },
+  massdriver:        { label: '主驾按摩', sig: 'SEAT_MASSAGE_POWER_0' },
+  masspassenger:     { label: '副驾按摩', sig: 'SEAT_MASSAGE_POWER_1' },
+  drive:             { label: '单踏板', noRep: true },
+  scene1:            { label: '小憩模式', scene: 1 },
+  scene11:           { label: '洗车模式', scene: 11 },
+  scene17:           { label: '离车保电', scene: 17 }
 };
+/* 开关当前状态：布尔开关读本地值 on（每秒被 onData 的车机真值覆盖），场景读 sceneOn */
+function swOn(k) {
+  var s = SW[k];
+  if (!s) return false;
+  return s.scene != null ? sceneOn === s.scene : !!s.on;
+}
+/* 点击时立刻翻转本地值，返回翻转后的目标状态给 ACT.fire 用。
+   until = 挂起到期时间：车机执行有延迟（~1.5s）+ onData 1s 一问，
+   点击后最早那次 onData 带的是旧值，挂起期内不用它覆盖本地状态。 */
+function swFlip(k) {
+  var s = SW[k];
+  if (!s) return false;
+  s.on = !s.on;
+  s.until = Date.now() + 2500;
+  return s.on;
+}
+/* quickKeys 是显示哪些/顺序（用户配置 quickSwitches） */
 var quickKeys = ['winlock', 'wheelheat', 'wirelesscharging', 'driverheat', 'sentinel', 'passengerheat'];
 var wiperSwSts = 0;     /* WINDOW_FRONT_WIPER_SW_STS 雨刮开关位置：0=OFF/单次 1=INT 2=LO 3=HI */
 
@@ -847,15 +871,15 @@ function drawSetQuick(x, y, w) {
   var qn = 0;
   for (var qi = 0; qi < quickKeys.length; qi++) {
     var qk = String(quickKeys[qi]);
-    var qd = QUICK_SW[qk];
+    var qd = SW[qk];
     if (!qd) continue;
     var qx = (qn % 2 === 0) ? x : x + colW + colGap;
     var qy = y + (sh + 6) * Math.floor(qn / 2);
-    /* 场景项：key 转成 scene、idx=sceneId，方便 touchstart 统一发 /run?scene=<id> */
-    if (qk.indexOf('scene') === 0) {
-      drawMiniSwitch(qd.label, 'scene', parseInt(qk.slice(5), 10), qx, qy, colW, sh, qd.on());
+    /* 场景项：key 转成 scene、idx=sceneId，方便 touchstart 统一发 scene=<id> */
+    if (qd.scene != null) {
+      drawMiniSwitch(qd.label, 'scene', qd.scene, qx, qy, colW, sh, swOn(qk));
     } else {
-      drawMiniSwitch(qd.label, qk, 0, qx, qy, colW, sh, qd.on());
+      drawMiniSwitch(qd.label, qk, 0, qx, qy, colW, sh, swOn(qk));
     }
     qn++;
   }
@@ -1188,39 +1212,6 @@ function cardHitTest(p) {
   return null;
 }
 
-/* 点击后立刻改本地状态，下一帧就渲染出来；1 秒内的 onData 会用真实值覆盖。
-   light 要反查 val 表：按钮顺序和 MASTER_LIGHT_MODE 的值不是一回事
-   （关闭=0 自动=1 示宽=2 近光=3）。 */
-function optimistic(hit) {
-  if (hit.key === 'wirelesscharging') {
-    swCharge = !swCharge;
-  } else if (hit.key === 'winlock') {
-    swLockWin = !swLockWin;
-  } else if (hit.key === 'wheelheat') {
-    swWheelHeat = !swWheelHeat;
-  } else if (hit.key === 'driverheat') {
-    swDriverHeat = !swDriverHeat;
-  } else if (hit.key === 'sentinel') {
-    swSentinel = !swSentinel;
-  } else if (hit.key === 'passengerheat') {
-    swPassengerHeat = !swPassengerHeat;
-  } else if (hit.key === 'ventdriver') {
-    swVentDriver = !swVentDriver;
-  } else if (hit.key === 'ventpassenger') {
-    swVentPassenger = !swVentPassenger;
-  } else if (hit.key === 'massdriver') {
-    swMassDriver = !swMassDriver;
-  } else if (hit.key === 'masspassenger') {
-    swMassPassenger = !swMassPassenger;
-  } else if (hit.key === 'drive') {
-    swDrive = !swDrive;
-  } else if (hit.key === 'wiper') {
-    curWiper = hit.idx;
-  } else if (hit.key === 'light') {
-    curLight = ACT.reg.light.val[hit.idx];
-  }
-}
-
 function draw() {
   ctx.clearRect(0, 0, W, H);
 
@@ -1442,22 +1433,19 @@ window.onData = function (d) {
   if (d.MASTER_LIGHT_MODE != null) curLight = d.MASTER_LIGHT_MODE;
   if (d.WINDOW_WIPER_SENSITIVITY != null) curWiper = d.WINDOW_WIPER_SENSITIVITY;
   if (d.WINDOW_FRONT_WIPER_SW_STS != null) wiperSwSts = Number(d.WINDOW_FRONT_WIPER_SW_STS);
-  if (d.DOOR_LOCK_CLOSE_WINDOW_STATUS != null) {
-    swLockWin = Number(d.DOOR_LOCK_CLOSE_WINDOW_STATUS) === 1;
+  /* 快捷开关真实状态：按 SW 表同步（哨兵/单踏板没有状态字段，保持点击后的本地值）
+     挂起期内忽略信号（旧值不覆盖刚翻转的本地值），收到与本地一致的值就提前释放，
+     2.5s 过期后兼底弹回真实状态。 */
+  for (var swk in SW) {
+    var swd = SW[swk];
+    if (!swd.sig || d[swd.sig] == null) continue;
+    var real = swd.isOn ? swd.isOn(d[swd.sig]) : Number(d[swd.sig]) !== 0;
+    if (Date.now() < (swd.until || 0)) {
+      if (real === swd.on) swd.until = 0;
+      continue;
+    }
+    swd.on = real;
   }
-  /* 无线充电面板开关：MPWCSTA 8=关 1=开（实测来回切换一一对应）。
-     8 是唯一的关，其余都当开 —— 以后真出现中间值（比如放了手机的充电中状态）
-     也不会被误判成关。 */
-  if (d.MPWCSTA != null) swCharge = Number(d.MPWCSTA) !== 8;
-  /* 新增 4 个开关的真实状态 */
-  if (d.STEERING_WHEEL_HEATING_LEVEL != null) swWheelHeat = Number(d.STEERING_WHEEL_HEATING_LEVEL) !== 0;
-  if (d.SEAT_HEAT_LEVEL_0 != null) swDriverHeat = Number(d.SEAT_HEAT_LEVEL_0) !== 0;
-  if (d.SEAT_HEAT_LEVEL_1 != null) swPassengerHeat = Number(d.SEAT_HEAT_LEVEL_1) !== 0;
-  if (d.SEAT_VENTILATION_0 != null) swVentDriver = Number(d.SEAT_VENTILATION_0) !== 0;
-  if (d.SEAT_VENTILATION_1 != null) swVentPassenger = Number(d.SEAT_VENTILATION_1) !== 0;
-  if (d.SEAT_MASSAGE_POWER_0 != null) swMassDriver = Number(d.SEAT_MASSAGE_POWER_0) !== 0;
-  if (d.SEAT_MASSAGE_POWER_1 != null) swMassPassenger = Number(d.SEAT_MASSAGE_POWER_1) !== 0;
-  /* 哨兵模式暂无状态字段：不做真实同步，保持点击后的本地值 */
   if (d.IACINCARTEM != null) inTemp = d.IACINCARTEM;
   if (d.OUTSIDE_TEP != null) outTemp = d.OUTSIDE_TEP;
   /* 空调面板：直接反映车机真实值，不过滤（关 AC / AUTO 时该是啥就是啥） */
@@ -1646,43 +1634,31 @@ window.onData = function (d) {
         var sq = 'scene=' + sid + (sOn ? '&op=start' : '&op=stop');
         try { dash.run(sq, false); } catch (e2) {}
         if (typeof VOICE !== 'undefined') {
-          var sl = QUICK_SW['scene' + sid].label;
+          var sl = SW['scene' + sid].label;
           VOICE.say(sOn ? ('正在开启' + sl) : (sl + '已关闭'));
         }
       } else {
-        /* 开关行：把目标状态算好直接传给 fire（acts.js 无状态，避免时序耦合） */
+        /* 开关行 + 雨刮/车灯分段：先改本地状态（点击立即反显，1 秒内 onData 会用真值覆盖），
+           再把目标状态传给 fire（acts.js 无状态，避免时序耦合）。
+           light 要反查 val 表：按钮顺序和 MASTER_LIGHT_MODE 的值不是一回事
+           （关闭=0 自动=1 示宽=2 近光=3）。 */
+        var oq = SW[hit.key] || null;
         var val = null;
-        if (hit.key === 'wirelesscharging') val = !swCharge;
-        else if (hit.key === 'winlock') val = !swLockWin;
-        else if (hit.key === 'wheelheat') val = !swWheelHeat;
-        else if (hit.key === 'driverheat') val = !swDriverHeat;
-        else if (hit.key === 'sentinel') val = !swSentinel;
-        else if (hit.key === 'passengerheat') val = !swPassengerHeat;
-        else if (hit.key === 'ventdriver') val = !swVentDriver;
-        else if (hit.key === 'ventpassenger') val = !swVentPassenger;
-        else if (hit.key === 'massdriver') val = !swMassDriver;
-        else if (hit.key === 'masspassenger') val = !swMassPassenger;
-        else if (hit.key === 'drive') val = !swDrive;
-        optimistic(hit);
+        if (oq && oq.scene == null) val = swFlip(hit.key);
+        else if (hit.key === 'wiper') curWiper = hit.idx;
+        else if (hit.key === 'light') curLight = ACT.reg.light.val[hit.idx];
         var resp = null;
         try { resp = ACT.fire(hit.key, hit.idx, val); } catch (err) {}
-        /* 手动点卡片也给语音反馈（无线充电 / 雨刮档位 / 新加开关） */
+        /* 手动点卡片也给语音反馈：后端有 reply 就用它，否则拼固定文案 */
         if (typeof VOICE !== 'undefined') {
           var rep = null;
           try { rep = JSON.parse(resp).reply; } catch (e) {}
-          if (hit.key === 'wirelesscharging') VOICE.say('无线充电' + (val ? '已打开' : '已关闭'));
-          else if (hit.key === 'wiper') VOICE.say('雨刮档位' + ['低', '标准', '高', '极高'][hit.idx]);
-          else if (hit.key === 'winlock') VOICE.say(rep || ('锁车关窗' + (val ? '已打开' : '已关闭')));
-          else if (hit.key === 'wheelheat') VOICE.say(rep || ('方向盘加热' + (val ? '已打开' : '已关闭')));
-          else if (hit.key === 'driverheat') VOICE.say(rep || ('主驾加热' + (val ? '已打开' : '已关闭')));
-          else if (hit.key === 'sentinel') VOICE.say(rep || ('哨兵模式' + (val ? '已打开' : '已关闭')));
-          else if (hit.key === 'passengerheat') VOICE.say(rep || ('副驾加热' + (val ? '已打开' : '已关闭')));
-          else if (hit.key === 'ventdriver') VOICE.say(rep || ('主驾通风' + (val ? '已打开' : '已关闭')));
-          else if (hit.key === 'ventpassenger') VOICE.say(rep || ('副驾通风' + (val ? '已打开' : '已关闭')));
-          else if (hit.key === 'massdriver') VOICE.say(rep || ('主驾按摩' + (val ? '已打开' : '已关闭')));
-          else if (hit.key === 'masspassenger') VOICE.say(rep || ('副驾按摩' + (val ? '已打开' : '已关闭')));
-          else if (hit.key === 'drive') VOICE.say('单踏板' + (val ? '已打开' : '已关闭'));
+          if (hit.key === 'wiper') VOICE.say('雨刮档位' + ['低', '标准', '高', '极高'][hit.idx]);
           else if (hit.key === 'light') VOICE.say(rep || '车灯' + ACT.reg.light.opt[hit.idx]);
+          else if (oq) {
+            var msg = (oq.say || oq.label) + (val ? '已打开' : '已关闭');
+            VOICE.say((!oq.noRep && rep) || msg);
+          }
         }
       }
       settle = 60;
