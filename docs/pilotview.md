@@ -122,24 +122,51 @@ kanzi 场景（`pilotkanziservice` 的 `assets/data.xml`，属性表见 `16-pilo
 再往外：`Cluster.Adas.RoadLane_Pro.Status`（自车道高亮）、`Cluster.Adas.ChangeLane.*`（变道）、
 `Cluster.PilotView.Common.PVState`（0 hidden / 1 show）。
 
-### 4.1 想自己灌数据的话（未验证，只挖到通道）
+### 4.1 自己灌数据（已验证：能出车道线）
 
 - 服务：`com.zone.service.pilotkanziservice/.zone3d.datamanager.DataService`，
-  action `com.zone.service.pilotview.aidl.DataService`
+  action `com.zone.service.pilotview.aidl.DataService`；`onBind` 返回单例 `w1.a`
 - 接口：`com.zone.service.pilotview.IDataInterface`
   ```
-  setDataBool/Double/Int/String(String, String, value)
+  setDataBool/Double/Int/String(String src, String key, value)
   registerListener(String, IDataReceive) / unregisterListener
   ```
-  实现是 `w1.a`：`setData*` = 存一份 + fan-out 给 `registerListener` 过的客户端
-  （kanzi 侧注册了才收得到 → 得先让 pilotview 开着）
-- 键名是**点分路径**，kanziservice 自己调用点里看到过：
-  `Zone3DService.Media.Title` / `Zone3DService.Media.ImagePath` / `Zone3DService.Media.DefaultMediaState`
-  → 车道那套多半是 `Cluster.PilotView.Lane.LowLineC0_Left` 这种，还没试通
-- 还有 `IKanziServices`（`Zone3DRenderingService` 给）带同样的 `setData*`
+  `w1.a.g()` 是**发布 → fan-out 给注册过的 listener**：`src` 传**空串**就广播给所有 listener
+  （非空只发给同名那个）。kanzi 侧只有在 pilotview 窗口开着时才注册着 listener。
+- 事务码（从 Stub `com.zone.service.pilotview.d` 的 packed-switch 表解出，不是猜的）：
+  `1 setDataInt / 2 setDataBool / 3 setDataDouble / 4 setDataString / 5 isInitFinished /
+   6-7 register/unregisterListener / 8 setMusicInfo`
+- 参数顺序：`writeInterfaceToken(com.zone.service.pilotview.IDataInterface)` →
+  `writeString(src)` → `writeString(key)` → 值（int/bool 用 writeInt，double 用 writeDouble）
+- 键名是**点分路径**，`assets/data.xml` 那棵树，根 `Cluster`。
+  kanziservice 自己调用点看到过 `Zone3DService.Media.Title` 这种，车道则是
+  `Cluster.PilotView.Lane.*`
+- 还有 `IKanziServices`（`Zone3DRenderingService` 给）带同样的 `setData*`，暂未用
 
-下一步如果能绑上，就在 ov.dash 加个调试端点（如 `/kanzi?k=…&t=i|f&v=…`）绑定 + transact 灌值，
-再开着 pilotview 全屏看 3D 里出不出车道线。
+ov.dash 里加了调试端点（`src/ov/dash/KanziFeed.java` + `HttpFeed` 的 `/kanzi`）：
+
+```bash
+curl "http://<车机IP>:8090/kanzi?k=Cluster.PilotView.Lane.LowLineC0_Left&t=f&v=1.75"
+# t: i=int f=double b=bool s=string
+```
+
+### 4.2 车模的基础状态是 pilotview 自己读 VHAL 的（行车就有了）
+
+pilotview 的 dex 里有整套 **`android.car` / `CarPropertyManager`**（`VehiclePropertyIds`、
+`CarPropertyManager$CarPropertyEventCallback`），`DOOR_POS`、`GEAR`、`HVAC_*` 这些 VHAL 属性
+它有回调。实测（用户正常开车时）：
+
+| 车模表现 | 状态 |
+|---|---|
+| 车门开合 | ✅ 已有（`DOOR_POS`） |
+| 车灯（近光等）、转向灯闪烁、刹车灯 | ✅ 已有 |
+| 方向盘转角 / 车轮转向 | ✅ 已有 |
+| 车道线、雷达、PDC、变道、铺面 | ❌ 全没有 |
+
+也就是说：**车模的「基础状态」是 VHAL 直读的，不用我们喂；缺的是 ADS/智驾那一层**（
+`ILANE*` 是空的）。所以 `/kanzi` 灌数据只对「没有数据源的那部分」（车道线、雷达、PDC、变道）
+有意义；灌 `Cluster.Car.*` 这类会跟 VHAL 的实时值打架（实测 `CarColor` 灌 1/2 都不变色、
+`WheelAngle` 0.5/1.0 都看不出 —— 这两个字段没绑/被覆盖）。
 
 ## 5. 让它出现在车机菜单里（已验证有效）
 
@@ -206,3 +233,27 @@ print(json.loads(d['topWins'] or '[]'))"
 
 adb logcat -d -s OVDASH:* | grep -E 'a11y ev|display=0|SKIP'
 ```
+
+## 7. 灌数据实验记录
+
+前置：pilotview 全屏开着（`adb shell am start -n com.zone.hmi.pilotview/.Main`），
+每个参数一条 `curl ".../kanzi?k=…&t=…&v=…"`。
+
+| # | 目的 | 灌了什么 | 结果 |
+|---|---|---|---|
+| 1 | 出车道线 | `LowLineC0_Left=1.75` / `LowLineC0_Right=-1.75`（其余 C1~C3=0）、`LowLineType_*=2` 实线、`LowLineColor_*=0` 白、`LowLineFuncStatus_*=1` 蓝生长、`LowLineStart_*=0`、`LowLineEnd_*=60`、`CruiseLaneStatus=1`、`LaneID_Self=1/Left=2/Right=0`、`Cluster.Adas.RoadLane_Pro.Status=1`、`Cluster.PilotView.Common.PVState=1` | ✅ **左右两条车道线出现**（用户确认） |
+| 2 | 样式 / 弯道 | `LowLineC1_*=0.03`、`LowLineC2_*=0.0008`（弯）、`LowLineType_*=3` 虚线、`LowLineColor_*=3` 黄、`LowLineFuncStatus_*=0`（先关功能线） | ✅ **弯道 + 黄色虚线**（用户确认） |
+| 3 | 功能线 | 左 `LowLineFuncStatus_Left=2`（蓝实）、右 `LowLineFuncStatus_Right=4`（红闪） | ✅ **左蓝实 + 右红闪**（用户确认） |
+| 4 | 自车道表态 | `FuncStatus_Self=2`（ACC 高亮）、`FuncStatus_Left/Right=1`（Normal）、`Cluster.Adas.RoadLane_Pro.Status=1` | ❌ **无可见变化**（用户确认：还是第 3 组功能线的效果） |
+| 5 | 巡航车道 | `CruiseLaneStatus=1`（Blue）→ `2`（Grey）→ `0`（Off）；`LaneID_Self=1 / Left=2 / Right=3` | ❌ **无可见变化**（1/2/0 都试过，归零测试也没少东西） |
+| 6 | 左变道 | `Cluster.Adas.ChangeLane.ChangeRoadType=1`（向左）、`RoadLane_Pro_Status=4`（开始变道）、`RoadLane_L_Status=4`（推荐变道）、`Lane.FuncStatus_Left=4`、`Lane.CruiseLaneStatus=4`、`VirtualCarPos.Visible=1`、`Pos_X=-0.3`、`Pos_Z=0.5`、`Pos_Rotation=0.2`（先把前面无效的 FuncStatus/LowLineFuncStatus 清回 0/1） | ✅ **黄色虚线 + 白色矩形变道引导框**（用户确认） |
+| 7 | 整车道铺面 | `Cluster.PilotView.VehiclePavement.ACC_State=1`（0 灰 / 1 蓝）；先把变道那套收回 | ❌ **无变化**（还是两条黄色虚线） |
+| 8 | 箭头 / 防加塞 / 路沿 | `Lane.ArrowState=1`（箭头向上移动）、`Lane.Horizonlinetate=1`（防加塞横线）、`Lane.RoadedgeState_Left/Right=1`（路沿蓝色闪烁） | ❌ 无变化 |
+| 9 | 复位验证 | 把 1~8 组改过的键全写回 `data.xml` 默认值 → **只剩车模**；再灌最小基础套餐（`PVState=1` + `C0_*=±1.75` + `LowLineType_*=2` + `Color=0` + `Start=0/End=60`）→ **白实线回来** | ✅ 写入和复位都正常（用户确认）；说明 4/5/7/8 那几组没效果不是状态卡死，是那些字段单独不触发视觉 |
+| 10 | 视图开关 | 三开关全开（`PVState`/`ClusterPVState`/`ViewPVState`=1）后单试 `ArrowState`、`Horizonlinetate`、`RoadedgeState_*`、`FuncStatus_Self=2`、`RoadLane_Pro.Status=2` | ❌ 仍只有白色车道线 |
+| 11 | 雷达 + PDC | `Cluster.PilotView.Radar.RadarBG=1`、`Radar_Front/Back=1`、`Radar_LeftFront/RightFront=2`、`Radar_LeftBack=1`、`Radar_RightBack=2`；`Cluster.PilotView.PDC.PDCStatus_0..19=9`（20 格满挡）；先把第 8/10 组无效的收掉 | ✅ **前后雷达弧 + 红黄色块出现了**（用户确认） |
+| 12 | 车模灯/车轮/车门 | `Cluster.Car.BrakeLight=1`、`TurnLeftLight=1`、`TurnBlueLight=1`、`CarHeadlight=1`、`WheelAngle=0.5→1.0`、`DoorLFstate=30`、`CarColor=1→2`（蓝→黑）；先清掉雷达/PDC | ⚠️ **部分生效**：左转向灯闪烁 ✅、左前门打开 ✅、近光灯 ✅、**刹车灯 ✅**（后面才看到）；智驾小蓝灯 ❌、车漆 ❌（仍白）、车轮角度 ❌ |
+| 13 | 实测行车 | 用户正常开车观察：车门/车灯/转向灯闪烁/刹车灯/车轮转角 都有反应；车道线、雷达、PDC 全没有 | ✅ 基础状态走 VHAL，缺的是 ADS 层（见 4.2） |
+| 14 | 车速/挡位/驾驶模式 | `Cluster.SpeedValue=88`、`Cluster.Vehicle.VehicleSpeed=66`、`Cluster.Vehicle.VehicleGear=2`（D）、`Cluster.DriveMode=2`（运动） | ⚠️ `DriveMode=2` **背景变红** ✅；车速/挡位 ❌ 没看到（可能在副屏 view） |
+| 15 | 驾驶模式其它值 / 夜景 | `Cluster.DriveMode=4`（节能）、`Cluster.DayNightMode=1`（黑夜主题） | ✅ `DayNightMode=1` **黑夜模式（黑底）**、=0 回白天；`DriveMode=2` 背景**红**、`DriveMode=4` 背景**绿** |
+| 16 | 高配→低配 | `Cluster.CarConfgStatus=0`（0 低配 / 1 高配）；`DriveMode=1`（标准） | ✅ 标准模式背景微蓝；`CarConfgStatus=0` 后**车道线还在**（低配不影响车道线显示） |
