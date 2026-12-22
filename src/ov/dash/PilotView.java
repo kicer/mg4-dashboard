@@ -74,6 +74,17 @@ final class PilotView {
         Log.e(TAG, "pilot lanes drawn");
     }
 
+    /** 挂 R 档显示后雷达弧（红色，data.xml: Radar_Back 1=红 2=黄）；出 R 复位。
+        没有真实距离数据，只做「挂 R 常亮」的简化版。 */
+    static void reverse(Context c, final boolean inR) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                i(c, "Cluster.PilotView.Radar.Radar_Back", inR ? 1 : 0);
+                Log.e(TAG, "pilot reverse radar " + (inR ? "on" : "off"));
+            }
+        }, "ovdash-pilot-radar").start();
+    }
+
     private static void f(Context c, String k, double v) {
         KanziFeed.set(c, k, "f", String.valueOf(v));
     }

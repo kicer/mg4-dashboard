@@ -1066,7 +1066,10 @@ public class DashService extends Service {
     private final Signals.FlagHook flagHook = new Signals.FlagHook() {
         @Override public void onFlag(String flag) {
             if ("GEAR".equals(flag)) {
-                postEvent("{type:\"gear\",gear:" + num("GEAR") + "}");
+                int g = num("GEAR");
+                postEvent("{type:\"gear\",gear:" + g + "}");
+                /* 非智驾领航：挂 R 显示后雷达弧，出 R 复位 */
+                if (cfg.pilotEnabled) PilotView.reverse(DashService.this, g == 3);
             } else if ("IAUTOHOLDSYSSTS".equals(flag)) {
                 /* 1=启用且触发（驻车中） 2=启用未触发（待命） 0=未启用；
                    页面只分「驻车中 / 不驻车」两态，所以 0↔2 不重复推 */

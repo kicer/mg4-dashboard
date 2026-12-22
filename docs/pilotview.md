@@ -220,6 +220,13 @@ pilotview 的 dex 里有整套 **`android.car` / `CarPropertyManager`**（`Vehic
 有意义；灌 `Cluster.Car.*` 这类会跟 VHAL 的实时值打架（实测 `CarColor` 灌 1/2 都不变色、
 `WheelAngle` 0.5/1.0 都看不出 —— 这两个字段没绑/被覆盖）。
 
+### 4.3.1 挂 R 档自动显示后雷达弧
+
+启用 pilot 后，服务端一推 `GEAR`（实时订阅回调），若为 **3（R 档）** 就往 kanzi 写
+`Cluster.PilotView.Radar.Radar_Back=1`（红色后雷达弧）；退出 R 写回 0。
+没有真实距离数据（QNX 那边有但 Android 拿不到），所以只做「挂 R 常亮」的简化版；
+PDC 20 格暂不做（没有距离，满挡是假警报）。
+
 ### 4.3 启用后自动画两条白色车道线
 
 设置页「非智驾领航」新增 **车道线** 开关（`pilot.lanes`，默认关，`启用车道线开关`）。
