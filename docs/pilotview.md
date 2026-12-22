@@ -74,6 +74,14 @@ adb shell "am stack move-task <我们的taskId> <navi的stackId> true"
 
 把 task 移进 navi 那个 stack 的顶部 → 立刻 resumed / 可见。
 
+**后续只要 task 还在，单次 `am start --display 1` 就够了**（会打印「brought to the front」直接切过去）。
+`force-stop` 或重启之后 task 被清掉 → 又有「第一次」→ 还得两次。
+
+```
+task 在：单次 am start  → brought to the front → 可见  ✅（实测：先切回 navi，再单发一次，切回来了）
+task 不在（force-stop/重启）：单次 am start → 新建 stack 掉下面 → 不可见 ❌ → 要两次
+```
+
 **一条命令的做法**（验证过）：
 
 ```bash
