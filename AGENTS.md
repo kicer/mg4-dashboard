@@ -23,6 +23,7 @@ adb install -r -i com.zone.hmi.appstore ovdash.apk      # -i 不能省，见"硬
 adb shell am start -n ov.dash/.Main                     # 起来后按 HOME 回桌面才有主屏浮层
 adb logcat -s OVDASH:*                                  # 看日志
 curl http://<车机IP>:8090/json | head -c 500            # 看数据
+curl -o /tmp/log.txt http://<车机IP>:8090/log           # 订阅推送 + 页面事件时序
 ```
 
 **验证是否正常**：
@@ -41,7 +42,7 @@ curl http://<车机IP>:8090/health                                   # ok=true, 
 | `DashService` | 服务主体：生命周期、每秒采集、双屏 WebView、广播、配置重载 | 最大的文件；`collectJson()` 是数据总出口 |
 | `Signals` | binder 读车机信号（13 个子服务，订阅 + 缓存） | 字段表在 `assets/keys.txt`；`collect()` 组装 `/json` |
 | `TripStore` | 行程库（SQLite）：`trip` 汇总 + `point` 秒级点 | 档位状态机在这里，TRIP1 分段 |
-| `HttpFeed` | HTTP 服务器（默认 8090） | `/json` `/health` `/trips` `/stats` `/db` `/config` `/keys.txt` `/install` `/files/*` |
+| `HttpFeed` | HTTP 服务器（默认 8090） | `/json` `/health` `/trips` `/stats` `/db` `/config` `/keys.txt` `/log` `/install` `/files/*` |
 | `Updater` | 自动更新：拉 release、比对 versionCode、装包 | `installFile()` 装自己时会杀掉本进程 |
 | `AdbShell` | 极简 adb 客户端，连 `127.0.0.1:5555` | `exec()` **只返回第一帧**，见"硬约束" |
 | `MediaListener` | 标准 MediaSession 监听 | 车机 app 基本不注册，聊胜于无 |
@@ -50,6 +51,7 @@ curl http://<车机IP>:8090/health                                   # ok=true, 
 | `Perms` | 权限自检（appops ×3 + 无障碍 + 通知监听） | 重装后必跑，设置页有一键修复 |
 | `Config` | `config.json` 读写 | 所有字段用 `optXxx(默认值)`，缺字段不炸 |
 | `Paths` | 数据目录选择、文件拷贝 | 内部目录 vs U 盘 |
+| `EvtLog` | 调试日志环形缓冲（`/log` 的数据源） | 纯内存 5000 条不落盘；`P` 行在 `Signals.DataListener` 记、`E` 行在 `DashService.pushEvent` 记 |
 | `Main` | 设置页 Activity + JS bridge | WebView 加载 `ui-settings.html`，`dash.*` 方法都在这 |
 | `Boot` / `Watchdog` | 开机自启 / 存活看护 | 小文件，别乱动 |
 
@@ -88,6 +90,24 @@ WebView.evaluateJavascript("window.onData(" + json + ")")
 ```
 
 页面**不需要**轮询、不需要 fetch，数据是推过来的。
+
+### 事件通道（`onEvent`）
+
+除了每秒全量快照，还有一条事件驱动的路。**没有轮询、没有值比对** —— 服务端推就发：
+
+```
+Signals.DataListener.onTransact（binder 回调线程，cache.put 之后）
+  → Signals.flagHook.onFlag(flag)
+  → DashService.flagHook：拼 {type:...} → postEvent → handler.post（切主线程）
+  → evaluateJavascript("window.onEvent&&window.onEvent(js)")   ← 只推 display 0
+  → 页面 EVT[type](e) → hint(text)
+```
+
+- 目前只有 4 个事件，就是 `DashService.flagHook` 里的 4 个分支：
+  `GEAR`→`gear`、`IAUTOHOLDSYSSTS`→`hold`、`PILOT_DIRCN_IND_LAMP_STS`→`turn`、`DOOR_OPEN_STATUS`→`door`
+- 页面侧注册一行：`EVT.xxx = function (e) { hint('...') }`；`hint(text, ms)` 是信息栏中间提示的统一出口（`skText`+`skUntil`+`settle`）
+- 只推主屏，副屏收不到；新事件的三步写法、`IAUTOHOLDSYSSTS` 三态等详见 `docs/事件通道.md`
+- 换挡/驻车/转向灯的**语音**仍在 `checkEvent()`（1Hz 采集线程）里做边沿检测，跟这条事件无关，别把两者混在一起
 
 ### 行程
 
@@ -153,6 +173,25 @@ curl http://<车机IP>:8090/json | python3 -m json.tool | less  # 看全部信�
 curl http://<车机IP>:8090/health                              # 版本 / 权限 / IP
 ```
 
+### `GET /log` —— 查「谁触发了这个事件」
+
+```bash
+curl -o /tmp/log.txt http://<车机IP>:8090/log    # 不带参数，直接下载
+```
+
+内存环形 5000 条（不落盘，重启即清），每行一条：
+
+```
+12-22 09:27:51.882 P GEAR=5                    ← 车机订阅推送（flag=值）
+12-22 09:27:51.884 E d0 {type:"gear",gear:5}   ← 推给页面的 onEvent（display + js 原文）
+```
+
+- **事件到底由哪个信号引起，就看 E 行前面那条 P 行**；没有对应的 P 就是没订阅到，不是页面问题
+- 两行时间差就是端到端时延（实测 2~15 ms；撞上 1Hz 全量分发时最坏 ~120 ms）
+- 跑一段流程（开门/打灯/换档/开车）再看，能算出推送频率：停车 ~3 条/秒，行车 ~70 条/秒
+  → **5000 条环形在行车时只够 ~70 秒**，要长窗口就把 `EvtLog.N` 调大
+- 数组型信号只记长度（`ALL_SYSTEM_TIME=[数组 len=2]`）
+
 任务目录里还有 `91-截图/车机截图/shot.sh`（主屏/副屏一键截图）。
 
 ## 文档
@@ -165,6 +204,7 @@ curl http://<车机IP>:8090/health                              # 版本 / 权�
 | `docs/HTML设计指南.md` | 写页面必看：`window.onData` 结构、常用字段、兼容性 |
 | `docs/显示规格.md` | 两屏分辨率、CSS 视口、QNX 边栏位置 |
 | `docs/技术笔记.md` | **改代码前扫一遍**，全是踩过的坑 |
+| `docs/事件通道.md` | 事件通道全貌：链路、4 个事件、`/log` 时序、实测速率与 22 个 flag 含义 |
 | `docs/发布流程.md` | 发版：版本号 → 构建 → tag → 换 release 附件 |
 
 ## 风格
