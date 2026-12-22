@@ -86,6 +86,9 @@ public class TopWatcher extends AccessibilityService {
            事件包名 p 只用于日志。 ---- */
         String winDesc = "";
         String found = null;         // 主屏前台窗口包名，读不到时为 null
+        int evWinId = ev.getWindowId();   // 事件自己那根窗口
+        boolean evWinSeen = false;        // 它在窗口列表里吗
+        boolean evWinMain = false;        // 它在 display 0 吗
         try {
             java.util.List<AccessibilityWindowInfo> wins = getWindows();
             if (wins != null) {
@@ -108,6 +111,10 @@ public class TopWatcher extends AccessibilityService {
                     w.getBoundsInScreen(b);
                     boolean focused = w.isFocused();
                     int type = w.getType();
+                    if (w.getId() == evWinId) {
+                        evWinSeen = true;
+                        evWinMain = w.getDisplayId() == 0;
+                    }
                     if (n > 0) snap.append(',');
                     snap.append("{\"pkg\":\"").append(wp).append("\",\"type\":").append(type)
                             .append(",\"f\":").append(focused ? 1 : 0)
@@ -137,9 +144,23 @@ public class TopWatcher extends AccessibilityService {
             winDesc = "err:" + t;
         }
 
+        /* ---- 副屏/找不到的窗口事件直接忽略，不动 topPkg ----
+           getWindows() 只列主屏窗口（实测），所以副屏窗口根本不在列表里；
+           这类事件不代表主屏前台变了。不拦的话：副屏 pilotview 每几秒发一次事件，
+           它的窗口夺走焦点后主屏找不到 focused 应用窗口 → 走下面 NO-FG 把 topPkg
+           置 null → isOnDesktop 当「未知=桌面」→ 浮层盖到还在全屏的地图上。 */
+        if (evWinSeen ? !evWinMain : found == null) {
+            topRejCnt++;
+            String why = evWinSeen ? "not-main-display" : "win-not-listed";
+            topLastRej = p + "|" + cls + "|" + why;
+            Log.e(TAG, "a11y ev pkg=" + p + " cls=" + cls + " → SKIP " + why);
+            return;
+        }
+
         if (found == null) {
-            /* 主屏当前没有前台应用窗口：副屏事件/幻影事件/浮层过渡，全部归为「未知」。
-               topPkg 置 null —— isOnDesktop 对 null 显示（默认态），不猜测不沿用旧值。 */
+            /* 主屏当前没有前台应用窗口：幻影事件/浮层过渡，归为「未知」。
+               topPkg 置 null —— isOnDesktop 对 null 显示（默认态），不猜测不沿用旧值。
+               （副屏事件已在上面拦掉了，走到这里的都是主屏窗口自己发的事件。） */
             winDesc = winDesc.isEmpty() ? "no-fg" : winDesc;
             topRejCnt++;
             topLastRej = p + "|" + cls + "|" + winDesc;
