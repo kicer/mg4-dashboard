@@ -133,7 +133,11 @@ public class TopWatcher extends AccessibilityService {
                     int full = dm.widthPixels * dm.heightPixels;
                     float cover = full > 0 ? (float) area / full : 0f;
                     winDesc = b.width() + "x" + b.height() + " cover=" + (Math.round(cover * 100)) + "%";
-                    if (cover >= WIN_MIN_COVER) {
+                    /* bounds 全 0 = 窗口刚建、还没 layout，量不到面积 —— 不能当「小窗」拒掉。
+                       实测 pilotview 全屏时偶发 0×0，被拒就变成 topPkg=null → 浮层盖到它上面。
+                       type + focused + display 0 已经够证明它是前台了。 */
+                    boolean sizeUnknown = b.width() <= 0 || b.height() <= 0;
+                    if (sizeUnknown || cover >= WIN_MIN_COVER) {
                         found = "?".equals(wp) ? p : wp;
                     }
                 }
