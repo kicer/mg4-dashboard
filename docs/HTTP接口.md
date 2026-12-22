@@ -20,6 +20,7 @@ ov.dash 内置 HTTP 服务，默认监听 `0.0.0.0:8090`（端口可在设置页
 | GET | `/config` | 读取运行配置 config.json |
 | GET | `/db` | 下载行程数据库 |
 | GET | `/log` | 下载调试日志（订阅推送 + 页面事件，内存环形） |
+| GET | `/kanzi` | 调试：往 kanziservice 的 kanzi 数据模型灌值 |
 | GET | `/health` | 运行健康状态 |
 | GET | `/carcmd` | CarCmd 车控组件状态 |
 | GET/POST | `/files/{op}` | 本地文件浏览/上传/下载/删除/建目录 |
@@ -102,6 +103,22 @@ ov.dash 内置 HTTP 服务，默认监听 `0.0.0.0:8090`（端口可在设置页
 ### GET `/db`
 
 下载行程数据库文件。
+
+### GET `/kanzi`
+
+调试用：往 kanziservice 的 kanzi 数据模型灌一个值（`KanziFeed.java`，绑
+`com.zone.service.pilotview.aidl.DataService` → `IDataInterface.setData*`）。
+
+参数：`k`=键（点分路径，如 `Cluster.PilotView.Lane.LowLineC0_Left`）、
+`t`=`i` int / `f` double / `b` bool / `s` string、`v`=值。
+
+```bash
+curl "http://<车机IP>:8090/kanzi?k=Cluster.PilotView.Lane.LowLineC0_Left&t=f&v=1.75"
+# {"ok":true}
+```
+
+键名与可灌的项（车道线、变道、雷达、PDC、车模灯光…）见 `16-pilotview/ZonePilotView-分析.md`。
+前提：pilotview 窗口开着，kanzi 侧 listener 才注册着。
 
 ### GET `/log`
 

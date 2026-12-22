@@ -192,6 +192,20 @@ curl -o /tmp/log.txt http://<车机IP>:8090/log    # 不带参数，直接下载
   → **5000 条环形在行车时只够 ~70 秒**，要长窗口就把 `EvtLog.N` 调大
 - 数组型信号只记长度（`ALL_SYSTEM_TIME=[数组 len=2]`）
 
+### `GET /kanzi` —— 往 3D 场景灌数据
+
+pilotview 的 3D 车模/车道线是 kanziservice（Kanzi）渲染的，数据模型是 `assets/data.xml`。
+`KanziFeed` 绑 `com.zone.service.pilotview.aidl.DataService`（接口 `IDataInterface`）后
+`setData*`，`src` 传空串即 fan-out 给所有 listener：
+
+```bash
+curl "http://<车机IP>:8090/kanzi?k=Cluster.PilotView.Lane.LowLineC0_Left&t=f&v=1.75"
+# t=i|f|b|s  返回 {"ok":true}
+```
+
+前提：pilotview 窗口开着（`am start -n com.zone.hmi.pilotview/.Main`）。
+键名清单、事务码、能驱动的项见 `16-pilotview/ZonePilotView-分析.md`。
+
 任务目录里还有 `91-截图/车机截图/shot.sh`（主屏/副屏一键截图）。
 
 ## 文档

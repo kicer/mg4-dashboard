@@ -233,6 +233,17 @@ final class HttpFeed {
             doAct(ctx, param(query, "x"), param(query, "a"),
                     target, param(query, "nav"));
             send(s, 200, "application/json; charset=utf-8", "{\"ok\":true}");
+        } else if ("/kanzi".equals(path)) {
+            /* 调试：往 kanziservice 的 kanzi 数据模型灌值，看 3D 场景反应。
+               /kanzi?k=Cluster.PilotView.Lane.CruiseLaneStatus&t=i&v=1 */
+            String k = param(query, "k");
+            if (k == null || k.isEmpty()) {
+                send(s, 400, "application/json; charset=utf-8",
+                        "{\"ok\":false,\"error\":\"need k\"}");
+                return;
+            }
+            send(s, 200, "application/json; charset=utf-8",
+                    KanziFeed.set(ctx, k, param(query, "t"), param(query, "v")));
         } else if ("/aidlset".equals(path)) {
             /* 走 AIDL 直写，比点设置页 UI 快得多。目前只有无线充电面板开关。 */
             doAidl(ctx, param(query, "k"), param(query, "v"));
