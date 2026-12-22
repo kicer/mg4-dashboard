@@ -313,3 +313,71 @@ adb logcat -d -s OVDASH:* | grep -E 'a11y ev|display=0|SKIP'
 | 18 | 副屏：功能线 + 雷达 PDC | 把主屏验过的挪到副屏：`LowLineFuncStatus_Left=2` / `_Right=4`、`Radar_*`、`PDCStatus_0..19=9` | ✅ 副屏同样出现（雷达弧 + PDC 20 格 + 红闪/蓝实功能线），**主屏也一样**。注意：`LowLineFuncStatus_Left=2 / _Right=4` 画出来是**右蓝实、左红闪** —— 左右是反的（屏幕看过去 vs 车体坐标） |
 | 19 | 左右对调验证 | `LowLineFuncStatus_Left=4`（红闪）/ `Right=2`（蓝实）对调 | ✅ 变成**左蓝实、右红闪** → 证实 `*_Left` 参数画在屏幕右侧（左右是反的） |
 | 20 | 副屏：黄色虚线 + 变道框 | `LowLineType=3`（虚）+`Color=3`（黄）+`C1=0.03/C2=0.0008`（弯）；`ChangeLane.ChangeRoadType=1`、`RoadLane_Pro_Status=4`、`RoadLane_L_Status=4`、`FuncStatus_Left=4`、`CruiseLaneStatus=4`、`VirtualCarPos.Visible=1 / Pos_X=-0.3 / Pos_Z=0.5 / Pos_Rotation=0.2`；先清雷达 PDC 功能线 | ✅ 副屏同样出**黄色虚线（带弯）+ 变道框**（用户确认） |
+
+## 8. 副屏模式切换（QNX / 地图 / pilot）调研
+
+### 8.1 按键与三种模式
+
+- 方向盘 MODE 键 = `KEYCODE_SW_R_MODE`（`/vendor/etc/Keycode_Config.json`：hw=13、app=515、`keycode_system=-1`、`long_system=-1`）
+- 该键被 QNX 独占：midwareservice 的 `HardkeyExtPolicy` 早退
+  `if (type == 2 && mode == 2) return;`（短按），`if (type == 1 && mode == 3) return;`（QNX 长按）
+  （见 `技术笔记.md` 2026-12-12 那条）
+- 模式循环：默认 QNX 原厂仪表 → 短按 → **地图模式**（display 1 前台 = `com.zone.hmi.navi/.dashboard.activity.DashBoardActivity`）
+  → 智驾版再按 → **pilot 模式**（`com.zone.hmi.pilotview/.ClusterSR`）
+
+### 8.2 走过的三条路（都不通）
+
+#### A. ScreenPolicyService 的 AIDL ❌
+
+`com.zone.service.systemserver/.screenpolicy.ScreenPolicyService`（action `com.zone.servicesystemserver.screenpolicy.start`）
+的 binder 接口是 `com.zone.api.screenpolicy.ISceneManager`（在 `/system/framework/zone.system.jar`，APK 在
+`/vendor/app/ZoneSystemServer/ZoneSystemServer.apk`）。**全部方法**：
+
+```
+getSceneState(int,int)   getTopSceneInfo(int)   getLastSceneInfo(int)   getSceneWindowList(int)
+getWindowTitle(int)      getWindowType(int)     checkSceneCanShow(int,int)
+add/removeSceneStateListener   add/removeWindowChangeListener   add/removeWindowCoveredListener
+```
+
+全是「场景/窗口的查询与监听」，**没有任何设置模式的方法**；`ScreenPolicyServiceImpl` 里也只有
+`mCurrentSceneMap` / RemoteCallback 这些监视用的东西。同 APK 还有 `DisplaySceneMonitorService`
+（`ISceneMonitorBinder`：onConnectChange/onFocusChanged/onWindowsChanged）→ 同样只是监听。
+
+**→ `技术笔记.md` 里“想切副屏模式，正确做法是直接调 ScreenPolicyService 的 AIDL”这句是当时的猜测，已证伪。**
+
+#### B. MultiDisplay 消息通道 ❌
+
+- HIDL 服务 `com.zone.service.multidisplay-V1_0`；客户端类 `com.zone.api.multidisplay.MultiDisplay`
+  在 `/system/framework/com.zone.api.middleframework.jar`
+- API：`getInstance(Context)`、`sendMessage(int type, String json):boolean`、`sendMessage(int,String,int)`、
+  `subscribeMessage(MultiDisplayListener, ArrayList<Integer>)`、`unsubscribeMessage`
+- pilotview 的 `f0/c`（MultiDisplayManager 单例）里三个消息号：**2013 / 2014 / 2017**
+  - `l()` → `sendMessage(2013, "-")` = queryViewType
+  - `k(int request)` → **pilotViewRequest**：`sendMessage(2017, {"request": N})`；
+    只被 `ServiceHelper.onDied`、`ClusterSR.onDestroy` 调用，**传的都是 1**
+  - 收 2014 → JSON 有 `view`、`isSetting` 两个字段（`ClusterActivityManager` 打日志）
+- 实测（当天临时加过 `/mdmsg` 调试端点，验证完已删）：
+  - `sendMessage` **第一次会返回 false**（HIDL 异步 connect 还没好）→ 要重试（250ms×8 才稳定 true）
+  - `2013 "-"` → `MultiDisplay: onMessageReceived : message id = 2013`，通
+  - `2017 {"request":0}` / `{"request":1}` → `MultiDisplay: invoke(2017, …)…Success`，**但没有任何反应**：
+    副屏还是 navi，logcat 里没有 pilotViewRequest / ClusterActivityManager 的任何动静
+  - 查订阅者：kanziservice 的 subscribeMessage 清单只 `add(2014)` + `add(2018)`（`u1/g.<init>`）；
+    ZoneSystemServer 只订阅 `3994` → **2017 在这台车没人订阅**（大概是智驾版才有的那个组件）
+
+#### C. QNX 侧数据键 ❌
+
+QNX 日志里 `datamanagerservice` 有 key **`Account_Cluster_ViewMode`**
+（`getInt: key[Account_Cluster_ViewMode]`、`__getFromCurAccount`；观察值 1），`zone_clustermidware` 的
+`data_manager_adapter.cpp` 读它；还有 `pv_logic.cpp: PilotLogic`。
+**Android 侧所有 apk / framework jar grep 不到这个字符串** → 写入方在 QNX 域，Android 摸不到。
+
+### 8.3 结论
+
+| 路 | 结果 |
+|---|---|
+| ScreenPolicyService（ISceneManager） | ❌ 没有切模式的 API |
+| MultiDisplay 2017 `pilotViewRequest` | ❌ 能发出去，但全场没人订阅（无智驾版） |
+| QNX `Account_Cluster_ViewMode` | ❌ Android 侧无写入方 |
+| **长按 MODE（middleware 的 (type=1, mode=2) 漏判）→ 自己拉起 ClusterSR** | ← 只剩这条，**未验证**（要先把 keycode 515 注册上） |
+
+拉起副屏的两种手法见 §2.1（`am start --display 1` 两次，或 `am stack move-task <taskId> <naviStackId> true`）。
