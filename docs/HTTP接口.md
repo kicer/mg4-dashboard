@@ -19,6 +19,7 @@ ov.dash 内置 HTTP 服务，默认监听 `0.0.0.0:8090`（端口可在设置页
 | GET | `/aidlset` | AIDL 直写设置（k/v） |
 | GET | `/config` | 读取运行配置 config.json |
 | GET | `/db` | 下载行程数据库 |
+| GET | `/log` | 下载调试日志（订阅推送 + 页面事件，内存环形） |
 | GET | `/health` | 运行健康状态 |
 | GET | `/carcmd` | CarCmd 车控组件状态 |
 | GET/POST | `/files/{op}` | 本地文件浏览/上传/下载/删除/建目录 |
@@ -101,6 +102,19 @@ ov.dash 内置 HTTP 服务，默认监听 `0.0.0.0:8090`（端口可在设置页
 ### GET `/db`
 
 下载行程数据库文件。
+
+### GET `/log`
+
+下载调试日志（`text/plain`，带 `Content-Disposition: attachment`，无参数）。
+内容为内存环形 5000 条，**不落盘**，服务重启即清：
+
+```
+12-22 09:27:51.882 P GEAR=5
+12-22 09:27:51.884 E d0 {type:"gear",gear:5}
+```
+
+`P` = 服务端订阅推送（flag=值），`E` = 推给页面的页面事件（display + js 原文）。
+两行时间差就是端到端时延。详见 `事件通道.md`。
 
 ### GET `/health`
 

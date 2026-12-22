@@ -217,6 +217,10 @@ final class HttpFeed {
             int days = intParam(query, "days", 30);
             send(s, 200, "application/json; charset=utf-8",
                     ts == null ? "{\"rows\":[]}" : ts.stats(days));
+        } else if ("/log".equals(path)) {
+            /* 调试日志（内存环形，不落盘）：直接当文件下载 */
+            send(s, 200, "text/plain; charset=utf-8", EvtLog.dump(),
+                    "Content-Disposition: attachment; filename=\"ovdash-log.txt\"\r\n");
         } else if ("/act".equals(path)) {
             /* 通用动作：可选启动 + 按文字点目标；找不到就按 nav 导航后再试。
                不回结果，前端从 onData 推送里看状态变化 */

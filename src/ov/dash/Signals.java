@@ -136,6 +136,28 @@ final class Signals {
     private static final int TX_UNREGISTER = 2;
     private static final int TX_ON_DATA_CHANGED = 1;
 
+    /** 推送钩子：服务端推来某个 flag 时调（binder 回调线程）。只用来发事件，别做重活。 */
+    interface FlagHook {
+        void onFlag(String flag);
+    }
+    volatile FlagHook flagHook;
+
+    /** 推送缓存里的当前值（钩子里拼事件用） */
+    Object cached(String key) {
+        return cache.get(key);
+    }
+
+    /** 带 pos 的 key（如 DOOR_OPEN_STATUS + pos）的当前值，钩子里拼多路信号用 */
+    Object cachedAt(String flag, int pos) {
+        for (int i = 0; i < extraKeys.length; i++) {
+            Integer p = posOf(extraKeys[i]);
+            if (p != null && p == pos && flag.equals(baseFlag(extraKeys[i]))) {
+                return cache.get(extraKeys[i]);
+            }
+        }
+        return null;
+    }
+
     /** 服务端数据变化回调。oneway 调用，不阻塞服务端。 */
     private final class DataListener extends Binder {
         @Override
@@ -154,6 +176,10 @@ final class Signals {
                     data.readValue(null);           // mExtra
                     if (flag != null && val != null) {
                         cache.put(flag, val);
+                        /* 数组值直接拼是对象地址，只记长度 */
+                        Object sv = val.getClass().isArray()
+                                ? "[数组 len=" + java.lang.reflect.Array.getLength(val) + "]" : val;
+                        EvtLog.add("P", flag + "=" + sv);
                         /* 带 pos 的 key（如 SEAT_TEMPE,0）推送只给原始 flag，
                            无法区分 pos，所以重新读一遍所有匹配该 flag 的 key */
                         for (int i = 0; i < extraKeys.length; i++) {
@@ -167,6 +193,15 @@ final class Signals {
                                 if (pv != null) {
                                     cache.put(extraKeys[i], pv);
                                 }
+                            }
+                        }
+                        /* 带 pos 的 key 先重读完，再叫钩子：钩子里读到的就是最新一组 */
+                        FlagHook h = flagHook;
+                        if (h != null) {
+                            try {
+                                h.onFlag(flag);
+                            } catch (Throwable ignore) {
+                                // 钩子异常不影响缓存
                             }
                         }
                         pushCount.incrementAndGet();

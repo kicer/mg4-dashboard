@@ -131,7 +131,6 @@ public class DashService extends Service {
     /** 换挡语音事件：独立的上一帧状态（跟行程库的 lastGear 分开，tripStore 关了也要播报） */
     private int lastEvGear = -999;
     private boolean lastEvHold = false;
-    private int lastEvDoor = 0;      /* 车门位图：上电默认全关，只报「真的开了」 */
     private int lastEvTurn = 0;   /* 转向灯上一帧：PILOT_DIRCN_IND_LAMP_STS 0关/1左/2右 */
     /** 最近一次采集结果，采集线程写、HTTP 线程读。 */
     private volatile String lastJson;
@@ -341,6 +340,7 @@ public class DashService extends Service {
         boolean ok = signals.bind(getPackageName());
         Log.e(TAG, "signals bind=" + ok);
         signals.loadExtra(baseDir);
+        signals.flagHook = flagHook;   /* 推送钩子：订阅一到就推页面事件 */
         if (ok) {
             // 订阅 + 首次填充都放后台：几百个 key 全量读一遍要几秒
             new Thread(new Runnable() {
@@ -1033,6 +1033,7 @@ public class DashService extends Service {
         for (ScreenCtx c : screens) {
             if (c.web == null || c.cfg.display != 0) continue;   /* 只推主屏 */
             try {
+                EvtLog.add("E", "d" + c.cfg.display + " " + js);
                 c.web.evaluateJavascript("window.onEvent&&window.onEvent(" + js + ")", null);
             } catch (Throwable t) {
                 Log.e(TAG, "pushEvent fail: " + t);
@@ -1040,48 +1041,66 @@ public class DashService extends Service {
         }
     }
 
-    /** 后台线程推事件：evaluateJavascript 必须主线程，checkEvent 跑在 1Hz 采集线程上 */
+    /** 切主线程推事件：evaluateJavascript 必须在主线程，调用方是 binder 回调线程 */
     private void postEvent(final String js) {
         handler.post(new Runnable() {
             @Override public void run() { pushEvent(js); }
         });
     }
 
-    /** 1Hz 采集线程调用：状态变化时推页面事件（档位/驻车/转向灯/车门）+ 换挡语音（carcmd TTS，
-     *  配置在 ui-settings）。页面事件不受 gearVoiceOn 管；HTTP 异步发，不阻塞采集。
+    /** IAUTOHOLDSYSSTS 的三态，页面只关心「是否正在驻车」，按派生布尔去重
+        （0↔2 之间来回不重复推）。Atomic 是因为回调可能在多个 binder 线程。 */
+    private final java.util.concurrent.atomic.AtomicBoolean holdSent =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** 服务端推到某个信号 = 值真的变了，直接拼事件推页面（不等 1Hz 采集，也不需要比对）。
+        binder 回调线程，只拼串 + postEvent（内部切主线程）。 */
+    private final Signals.FlagHook flagHook = new Signals.FlagHook() {
+        @Override public void onFlag(String flag) {
+            if ("GEAR".equals(flag)) {
+                postEvent("{type:\"gear\",gear:" + num("GEAR") + "}");
+            } else if ("IAUTOHOLDSYSSTS".equals(flag)) {
+                /* 1=启用且触发（驻车中） 2=启用未触发（待命） 0=未启用；
+                   页面只分「驻车中 / 不驻车」两态，所以 0↔2 不重复推 */
+                boolean on = num("IAUTOHOLDSYSSTS") == 1;
+                if (holdSent.getAndSet(on) != on) {
+                    postEvent("{type:\"hold\",on:" + on + "}");
+                }
+            } else if ("PILOT_DIRCN_IND_LAMP_STS".equals(flag)) {
+                postEvent("{type:\"turn\",dir:" + num("PILOT_DIRCN_IND_LAMP_STS") + "}");
+            } else if ("DOOR_OPEN_STATUS".equals(flag)) {
+                /* 四门位图：0主驾 1副驾 2左后 3右后 */
+                int mask = 0;
+                for (int i = 0; i < 4; i++) {
+                    if (numAt("DOOR_OPEN_STATUS", i) == 1) mask |= 1 << i;
+                }
+                postEvent("{type:\"door\",mask:" + mask + "}");
+            }
+        }
+    };
+
+    private int num(String key) {
+        return asInt(signals.cached(key));
+    }
+
+    private int numAt(String flag, int pos) {
+        return asInt(signals.cachedAt(flag, pos));
+    }
+
+    private static int asInt(Object v) {
+        return v instanceof Number ? ((Number) v).intValue() : 0;
+    }
+
+    /** 1Hz 采集线程调用：只做换挡/驻车/转向灯语音（carcmd TTS，配置在 ui-settings）。
+     *  页面事件不在这里 —— 它们由 flagHook 在服务端推送回调里直接发。
      *  GEAR 编码：P=2 R=3 N=4 D=5。 */
     private void checkEvent(JSONObject o) {
         if (o == null) return;
         int gear = o.optInt("GEAR", -999);
         boolean hold = o.optInt("IAUTOHOLDSYSSTS", 0) == 1;
-
-        /* ---- 页面事件先推：下面语音段有 gearVoiceOn 的 return，别把事件吞掉 ---- */
-        /* 车门：DOOR_OPEN_STATUS_0..3 = 主驾/副驾/左后/右后，摘下关 = 1 打到 mask 位 */
-        int dopen = 0;
-        for (int i = 0; i < 4; i++) {
-            if (o.optInt("DOOR_OPEN_STATUS_" + i, 0) == 1) dopen |= 1 << i;
-        }
-        if (dopen != lastEvDoor) {
-            lastEvDoor = dopen;
-            postEvent("{type:\"door\",mask:" + dopen + "}");
-        }
-        /* 转向灯：PILOT_DIRCN_IND_LAMP_STS 0关/1左/2右，事件 + 语音（跟档位同一套） */
-        int turn = o.optInt("PILOT_DIRCN_IND_LAMP_STS", 0);
-        if (turn != lastEvTurn) {
-            lastEvTurn = turn;
-            postEvent("{type:\"turn\",dir:" + turn + "}");
-            if (cfg.gearVoiceOn) {
-                String tt = turn == 1 ? cfg.gearVoiceLeft
-                        : turn == 2 ? cfg.gearVoiceRight : null;
-                if (tt != null && !tt.isEmpty()) HttpFeed.sayCarCmd(tt);
-            }
-        }
-
         if (gear != lastEvGear) {
             int prev = lastEvGear;
             lastEvGear = gear;
-            /* 页面提示：放 gearVoiceOn 判断之前，不吃换挡语音总开关 */
-            postEvent("{type:\"gear\",gear:" + gear + "}");
             /* 离开 R：停掉车外喇叭循环（放总开关判断之前，否则关了开关就停不掉） */
             if (prev == 3 && gear != 3) HttpFeed.hornStopCarCmd();
             if (!cfg.gearVoiceOn) return;   /* 换挡语音总开关：车内文案 + 车外喇叭都受它管 */
@@ -1096,11 +1115,19 @@ public class DashService extends Service {
             if (text != null && !text.isEmpty()) HttpFeed.sayCarCmd(text);
         } else if (hold != lastEvHold) {
             lastEvHold = hold;
-            postEvent("{type:\"hold\",on:" + hold + "}");
             if (hold && cfg.gearVoiceOn
                     && cfg.gearVoiceParking != null && !cfg.gearVoiceParking.isEmpty()) {
                 HttpFeed.sayCarCmd(cfg.gearVoiceParking);
             }
+        }
+        /* 转向灯：PILOT_DIRCN_IND_LAMP_STS 0关/1左/2右，变化时播报（跟档位同一套语音） */
+        int turn = o.optInt("PILOT_DIRCN_IND_LAMP_STS", 0);
+        if (turn != lastEvTurn) {
+            lastEvTurn = turn;
+            if (!cfg.gearVoiceOn) return;
+            String tt = turn == 1 ? cfg.gearVoiceLeft
+                    : turn == 2 ? cfg.gearVoiceRight : null;
+            if (tt != null && !tt.isEmpty()) HttpFeed.sayCarCmd(tt);
         }
     }
 
