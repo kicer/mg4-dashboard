@@ -220,6 +220,19 @@ pilotview 的 dex 里有整套 **`android.car` / `CarPropertyManager`**（`Vehic
 有意义；灌 `Cluster.Car.*` 这类会跟 VHAL 的实时值打架（实测 `CarColor` 灌 1/2 都不变色、
 `WheelAngle` 0.5/1.0 都看不出 —— 这两个字段没绑/被覆盖）。
 
+### 4.3.2 转向灯联动侧雷达
+
+启用 pilot 后，服务端推 `PILOT_DIRCN_IND_LAMP_STS`（实时订阅）：
+
+| 值 | 动作 |
+|---|---|
+| `1`（左转向） | `Radar_LeftFront=1`、`Radar_LeftBack=1`（左侧红弧） |
+| `2`（右转向） | `Radar_RightFront=1`、`Radar_RightBack=1`（右侧红弧） |
+| `0`（回正） | 四个侧雷达全复位 0 |
+
+与 4.3.1 的 `Radar_Back` 互不干扰（一个管后、一个管两侧）。同样没有真实距离数据，
+只做「打灯常亮」简化版。
+
 ### 4.3.1 挂 R 档自动显示后雷达弧
 
 启用 pilot 后，服务端一推 `GEAR`（实时订阅回调），若为 **3（R 档）** 就往 kanzi 写

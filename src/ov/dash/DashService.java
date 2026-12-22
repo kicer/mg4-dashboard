@@ -1078,7 +1078,10 @@ public class DashService extends Service {
                     postEvent("{type:\"hold\",on:" + on + "}");
                 }
             } else if ("PILOT_DIRCN_IND_LAMP_STS".equals(flag)) {
-                postEvent("{type:\"turn\",dir:" + num("PILOT_DIRCN_IND_LAMP_STS") + "}");
+                int d = num("PILOT_DIRCN_IND_LAMP_STS");
+                postEvent("{type:\"turn\",dir:" + d + "}");
+                /* 非智驾领航：转向灯联动侧雷达 */
+                if (cfg.pilotEnabled) PilotView.turn(DashService.this, d);
             } else if ("DOOR_OPEN_STATUS".equals(flag)) {
                 /* 四门位图：0主驾 1副驾 2左后 3右后 */
                 int mask = 0;

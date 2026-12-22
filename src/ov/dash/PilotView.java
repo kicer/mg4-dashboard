@@ -85,6 +85,25 @@ final class PilotView {
         }, "ovdash-pilot-radar").start();
     }
 
+    /** 转向灯联动侧雷达：dir=1 左 / 2 右 / 0 回正。
+       data.xml: Radar_LeftFront/LeftBack/RightFront/RightBack 1=红 2=黄。
+       没有真实距离数据，只做「打灯常亮」的简化版。 */
+    static void turn(Context c, final int dir) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                int lf = (dir == 1) ? 1 : 0;
+                int lb = (dir == 1) ? 1 : 0;
+                int rf = (dir == 2) ? 1 : 0;
+                int rb = (dir == 2) ? 1 : 0;
+                i(c, "Cluster.PilotView.Radar.Radar_LeftFront", lf);
+                i(c, "Cluster.PilotView.Radar.Radar_LeftBack", lb);
+                i(c, "Cluster.PilotView.Radar.Radar_RightFront", rf);
+                i(c, "Cluster.PilotView.Radar.Radar_RightBack", rb);
+                Log.e(TAG, "pilot turn radar dir=" + dir);
+            }
+        }, "ovdash-pilot-turn").start();
+    }
+
     private static void f(Context c, String k, double v) {
         KanziFeed.set(c, k, "f", String.valueOf(v));
     }
