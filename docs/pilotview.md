@@ -36,6 +36,50 @@
 - `am start .Main` 会顺带把 C 的窗口也建出来（停在屏幕外）。
 - 实测 `dumpsys window windows` 看窗口、`/json` 的 `topWins` 看无障碍侧的样子。
 
+### 2.1 为什么副屏要 `am start --display 1` 两次（已验证）
+
+| | 第 1 次 | 第 2 次 |
+|---|---|---|
+| am 输出 | `Starting: Intent { cmp=…/.ClusterSR }` | `Warning: Activity not started, its current task has been brought to the front` |
+| display 1 的 stack | navi `#6768` 在上（visible=true、mResumedActivity）<br>pilotview `#6769` **在下**（visible=false） | `#6769` 翻到最上，`mResumedActivity = .ClusterSR` |
+| 窗口 | 存在，但 `mViewVisibility=0x8`、`mHasSurface=false`、`isReadyForDisplay()=false` | `0x0`、`mHasSurface=true`、ready |
+| 焦点 | 还是 navi `DashBoardActivity` | `.ClusterSR` |
+
+第一次 `am start --display 1`：系统**新建了一个 stack（#6769）**，但它在 display 1 上被排在
+副屏原来的 navi stack（#6768，cluster 默认页）**下面** → task `visible=false` → Activity 只到
+`onCreate`、没 `resume`、surface 也没挂。第二次 `am start` 时 task 已存在，走的是
+**“把已有 task 提到前台”**（`am` 那句 Warning 就是证据）→ 才 `onResume` 显示。
+logcat 旁证：`CAR.AM : Updating top task to: … ClusterSR, displayId=1, position=1`。
+
+不是 ClusterSR 自己的问题，是副屏的“默认页”常占着最上层的 stack。
+
+试过、**不行**的替代办法（都是想“第一次就把新 stack 放到最上层”）：
+
+| 办法 | 结果 |
+|---|---|
+| `am stack start 1 -n …/.ClusterSR` | ❌ 这个 Android 11 的 `am stack` 没 `start` 子命令（只有 move-task / positiontask / list / info / remove / resize-docked-stack） |
+| `-f 0x10008000`（NEW_TASK\|MULTIPLE_TASK） | ❌ 新 task 建了，但 `mViewVisibility=0x8`、`mHasSurface=false`，焦点仍是 navi |
+| `--windowingMode 1`（fullscreen） | ❌ 同上 |
+| `--activity-reorder-to-front` | ❌ 同上（REORDER_TO_FRONT 只在 task 已存在时才有意义） |
+| `am start -W …; am start …`（用 -W 代替 sleep） | ❌ 第二次虽打印「brought to the front」，task 仍 visible=false —— 得等第一次那份新 stack 落稳 |
+
+根因：display 1 上 navi 的 stack 被系统的 cluster 默认页机制固定在上层，**新 task 的 stack 总是排到它下面**；
+启动 flag 只能决定「是否新建 task」，管不了「stack 在 display 上的叠放顺序」。
+
+另外验证过一条直接改栈序的（也要 taskId / stackId）：
+
+```bash
+adb shell "am stack move-task <我们的taskId> <navi的stackId> true"
+```
+
+把 task 移进 navi 那个 stack 的顶部 → 立刻 resumed / 可见。
+
+**一条命令的做法**（验证过）：
+
+```bash
+adb shell "am start --display 1 -n com.zone.hmi.pilotview/.ClusterSR; am start --display 1 -n com.zone.hmi.pilotview/.ClusterSR"
+```
+
 ## 3. 和 ov.dash 前台判定的冲突（已修两处）
 
 pilotview 的 A 形态是 **`type=1`（TYPE_APPLICATION）+ `focused` + `display 0` + 1920×1080**，
@@ -260,3 +304,4 @@ adb logcat -d -s OVDASH:* | grep -E 'a11y ev|display=0|SKIP'
 | 17 | 副屏 ClusterSR | `adb shell am start --display 1 -n com.zone.hmi.pilotview/.ClusterSR` **要执行两次**才会从地图模式切到导航模式；切过来后 `mCurrentFocus` = `.ClusterSR`（1280×768）。灌 `ClusterPVState=1` + 白实线基础套餐 + `SpeedValue=88/VehicleSpeed=66/VehicleGear=2(D)` | ✅ **副屏也出现白色车道线**（用户确认）→ 主屏/副屏共用同一个 kanzi 数据模型；车速/挡位 **没出现**：副屏仪表数字是原厂 QNX 那层叠的，Android/kanzi 只画 3D，`SpeedValue/VehicleGear` 灌不出数字 |
 | 18 | 副屏：功能线 + 雷达 PDC | 把主屏验过的挪到副屏：`LowLineFuncStatus_Left=2` / `_Right=4`、`Radar_*`、`PDCStatus_0..19=9` | ✅ 副屏同样出现（雷达弧 + PDC 20 格 + 红闪/蓝实功能线），**主屏也一样**。注意：`LowLineFuncStatus_Left=2 / _Right=4` 画出来是**右蓝实、左红闪** —— 左右是反的（屏幕看过去 vs 车体坐标） |
 | 19 | 左右对调验证 | `LowLineFuncStatus_Left=4`（红闪）/ `Right=2`（蓝实）对调 | ✅ 变成**左蓝实、右红闪** → 证实 `*_Left` 参数画在屏幕右侧（左右是反的） |
+| 20 | 副屏：黄色虚线 + 变道框 | `LowLineType=3`（虚）+`Color=3`（黄）+`C1=0.03/C2=0.0008`（弯）；`ChangeLane.ChangeRoadType=1`、`RoadLane_Pro_Status=4`、`RoadLane_L_Status=4`、`FuncStatus_Left=4`、`CruiseLaneStatus=4`、`VirtualCarPos.Visible=1 / Pos_X=-0.3 / Pos_Z=0.5 / Pos_Rotation=0.2`；先清雷达 PDC 功能线 | ✅ 副屏同样出**黄色虚线（带弯）+ 变道框**（用户确认） |
