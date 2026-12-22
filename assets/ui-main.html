@@ -1277,6 +1277,13 @@ requestAnimationFrame(loop);
    Java 侧由 SteerKey 监听后经 pushSteerKey() 推过来。 */
 var skText = '';
 var skUntil = 0;
+/* 信息栏中间的临时提示（按键提示 / 空调模式 / EVT 事件全走它）。
+   settle 要置上，否则停车静止时页面不重绘、字不出现。 */
+function hint(text, ms) {
+  skText = text;
+  skUntil = Date.now() + (ms || 4000);
+  settle = 60;
+}
 var wiperKeyAt = 0;     /* 切雨刮档位按键的防连发 */
 var wiperSteerKey = 'left';   /* 切雨刮档位绑哪个键：off/left/right（用户配置项） */
 var leftLongAudio = '';       /* 左★(507) 长按抬起播的车外音频路径（用户配置项） */
@@ -1302,9 +1309,7 @@ function enterClimate() {
   cardTab = 'climate';
   try { dash.setJoystickConsume(true); } catch (e) {}
   if (typeof VOICE !== 'undefined') VOICE.say('空调模式已打开');
-  skText = '空调模式已打开';
-  skUntil = Date.now() + 4000;
-  settle = 60;
+  hint('空调模式已打开');
   resetClimateTimer();
 }
 function exitClimate(silent) {
@@ -1313,9 +1318,7 @@ function exitClimate(silent) {
   try { dash.setJoystickConsume(false); } catch (e) {}
   if (climateTimer) { clearTimeout(climateTimer); climateTimer = null; }
   if (!silent && typeof VOICE !== 'undefined') VOICE.say('音乐模式已打开');
-  skText = '音乐模式已打开';
-  skUntil = Date.now() + 4000;
-  settle = 60;
+  hint('音乐模式已打开');
 }
 function resetClimateTimer() {
   if (climateTimer) clearTimeout(climateTimer);
@@ -1359,30 +1362,28 @@ window.onSteerKey = function (code, type) {
         holdSet('acCycle');
         runCmd(next === 'inner' ? '内循环' : (next === 'auto' ? '自动循环' : '外循环'));
         if (typeof VOICE !== 'undefined') VOICE.say(next === 'inner' ? '内循环' : (next === 'auto' ? '自动循环' : '外循环'));
-        skText = next === 'inner' ? '内循环' : (next === 'auto' ? '自动循环' : '外循环');
+        hint(next === 'inner' ? '内循环' : (next === 'auto' ? '自动循环' : '外循环'));
       } else if (code === 512) {
         climateTemp = Math.min(30, climateTemp + 1);
         holdSet('acTemp');
         runCmd('空调温度', climateTemp);
-        skText = '温度 ' + climateTemp + '℃';
+        hint('温度 ' + climateTemp + '℃');
       } else if (code === 513) {
         climateTemp = Math.max(16, climateTemp - 1);
         holdSet('acTemp');
         runCmd('空调温度', climateTemp);
-        skText = '温度 ' + climateTemp + '℃';
+        hint('温度 ' + climateTemp + '℃');
       } else if (code === 508) {
         climateFan = Math.max(1, climateFan - 1);
         holdSet('acFan');
         runCmd('空调风速', climateFan);
-        skText = '风量 ' + climateFan;
+        hint('风量 ' + climateFan);
       } else if (code === 510) {
         climateFan = Math.min(7, climateFan + 1);
         holdSet('acFan');
         runCmd('空调风速', climateFan);
-        skText = '风量 ' + climateFan;
+        hint('风量 ' + climateFan);
       }
-      skUntil = Date.now() + 4000;
-      settle = 60;
     }
     return;
   }
@@ -1415,11 +1416,7 @@ window.onSteerKey = function (code, type) {
     } else if (code === 510) {
       tip = '下一曲';
     }
-    if (tip) {
-      skText = tip;
-      skUntil = Date.now() + 4000;
-      settle = 60;
-    }
+    if (tip) hint(tip);
   }
 };
 
@@ -1427,8 +1424,31 @@ window.onSteerKey = function (code, type) {
    data-from="1" 表示从 opt 的第 1 项开始（第 0 项是开关行，单独渲染）。 */
 var lastSig = '';        /* 上次 onData 的内容签名：数据没变就不重置 settle */
 /* 事件分发表：type -> handler(e)。onEvent 只做路由，业务判定归各 handler。
+   Java 侧 DashService.postEvent() 推过来，**只到主屏**（副屏收不到）。
    新增事件 = Java 推新 type + 这里注册一个 handler，通道不动。 */
-var EVT = {};
+var EVT = {
+  /* 档位变化：P=2 R=3 N=4 D=5（与仪表列一致） */
+  gear: function (e) {
+    hint('档位 ' + ({ 2: 'P', 3: 'R', 4: 'N', 5: 'D' }[e.gear] || e.gear));
+  },
+  /* 自动驻车（IAUTOHOLDSYSSTS）变化 */
+  hold: function (e) {
+    hint(e.on ? '自动驻车 已启用' : '自动驻车 已解除');
+  },
+  /* 转向灯（PILOT_DIRCN_IND_LAMP_STS）：0关 1左 2右；关不提示（跟语音一致） */
+  turn: function (e) {
+    if (e.dir === 1) hint('左转向灯');
+    else if (e.dir === 2) hint('右转向灯');
+  },
+  /* 车门：mask 位 0主驾 1副驾 2左后 3右后 */
+  door: function (e) {
+    var names = ['主驾', '副驾', '左后', '右后'], open = [];
+    for (var i = 0; i < 4; i++) {
+      if (e.mask & (1 << i)) open.push(names[i]);
+    }
+    hint(open.length ? '车门未关：' + open.join(' ') : '车门 已全部关闭');
+  }
+};
 window.onEvent = function (e) {
   if (!e || !e.type) return;
   var h = EVT[e.type];
@@ -1558,8 +1578,8 @@ window.onData = function (d) {
   }
 };
 
-/* ---- 换挡语音已搬去 Java（DashService.checkEvent → carcmd /say）；
-   这里 EVT 事件表当前没有消费者，通道留着备用。 ---- */
+/* ---- 换挡语音在 Java（DashService.checkEvent → carcmd /say）；
+   页面这里只接 EVT.gear / EVT.hold 做信息栏文字提示。 ---- */
 
 /* ---- 触摸：卡片命中优先，剩下的交给宠物（拖动/点击在 pet.js 里）---- */
 (function () {

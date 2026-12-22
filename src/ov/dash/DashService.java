@@ -131,6 +131,7 @@ public class DashService extends Service {
     /** 换挡语音事件：独立的上一帧状态（跟行程库的 lastGear 分开，tripStore 关了也要播报） */
     private int lastEvGear = -999;
     private boolean lastEvHold = false;
+    private int lastEvDoor = 0;      /* 车门位图：上电默认全关，只报「真的开了」 */
     private int lastEvTurn = 0;   /* 转向灯上一帧：PILOT_DIRCN_IND_LAMP_STS 0关/1左/2右 */
     /** 最近一次采集结果，采集线程写、HTTP 线程读。 */
     private volatile String lastJson;
@@ -1039,15 +1040,48 @@ public class DashService extends Service {
         }
     }
 
-    /** 换挡语音：档位 / 自动驻车变化 → 直接让 carcmd TTS 播，不经过页面（配置在 ui-settings）。
-     *  1Hz 采集线程调用；HTTP 异步发，不阻塞采集。GEAR 编码：P=2 R=3 N=4 D=5。 */
+    /** 后台线程推事件：evaluateJavascript 必须主线程，checkEvent 跑在 1Hz 采集线程上 */
+    private void postEvent(final String js) {
+        handler.post(new Runnable() {
+            @Override public void run() { pushEvent(js); }
+        });
+    }
+
+    /** 1Hz 采集线程调用：状态变化时推页面事件（档位/驻车/转向灯/车门）+ 换挡语音（carcmd TTS，
+     *  配置在 ui-settings）。页面事件不受 gearVoiceOn 管；HTTP 异步发，不阻塞采集。
+     *  GEAR 编码：P=2 R=3 N=4 D=5。 */
     private void checkEvent(JSONObject o) {
         if (o == null) return;
         int gear = o.optInt("GEAR", -999);
         boolean hold = o.optInt("IAUTOHOLDSYSSTS", 0) == 1;
+
+        /* ---- 页面事件先推：下面语音段有 gearVoiceOn 的 return，别把事件吞掉 ---- */
+        /* 车门：DOOR_OPEN_STATUS_0..3 = 主驾/副驾/左后/右后，摘下关 = 1 打到 mask 位 */
+        int dopen = 0;
+        for (int i = 0; i < 4; i++) {
+            if (o.optInt("DOOR_OPEN_STATUS_" + i, 0) == 1) dopen |= 1 << i;
+        }
+        if (dopen != lastEvDoor) {
+            lastEvDoor = dopen;
+            postEvent("{type:\"door\",mask:" + dopen + "}");
+        }
+        /* 转向灯：PILOT_DIRCN_IND_LAMP_STS 0关/1左/2右，事件 + 语音（跟档位同一套） */
+        int turn = o.optInt("PILOT_DIRCN_IND_LAMP_STS", 0);
+        if (turn != lastEvTurn) {
+            lastEvTurn = turn;
+            postEvent("{type:\"turn\",dir:" + turn + "}");
+            if (cfg.gearVoiceOn) {
+                String tt = turn == 1 ? cfg.gearVoiceLeft
+                        : turn == 2 ? cfg.gearVoiceRight : null;
+                if (tt != null && !tt.isEmpty()) HttpFeed.sayCarCmd(tt);
+            }
+        }
+
         if (gear != lastEvGear) {
             int prev = lastEvGear;
             lastEvGear = gear;
+            /* 页面提示：放 gearVoiceOn 判断之前，不吃换挡语音总开关 */
+            postEvent("{type:\"gear\",gear:" + gear + "}");
             /* 离开 R：停掉车外喇叭循环（放总开关判断之前，否则关了开关就停不掉） */
             if (prev == 3 && gear != 3) HttpFeed.hornStopCarCmd();
             if (!cfg.gearVoiceOn) return;   /* 换挡语音总开关：车内文案 + 车外喇叭都受它管 */
@@ -1062,19 +1096,11 @@ public class DashService extends Service {
             if (text != null && !text.isEmpty()) HttpFeed.sayCarCmd(text);
         } else if (hold != lastEvHold) {
             lastEvHold = hold;
+            postEvent("{type:\"hold\",on:" + hold + "}");
             if (hold && cfg.gearVoiceOn
                     && cfg.gearVoiceParking != null && !cfg.gearVoiceParking.isEmpty()) {
                 HttpFeed.sayCarCmd(cfg.gearVoiceParking);
             }
-        }
-        /* 转向灯：PILOT_DIRCN_IND_LAMP_STS 0关/1左/2右，变化时播报（跟档位同一套语音） */
-        int turn = o.optInt("PILOT_DIRCN_IND_LAMP_STS", 0);
-        if (turn != lastEvTurn) {
-            lastEvTurn = turn;
-            if (!cfg.gearVoiceOn) return;
-            String tt = turn == 1 ? cfg.gearVoiceLeft
-                    : turn == 2 ? cfg.gearVoiceRight : null;
-            if (tt != null && !tt.isEmpty()) HttpFeed.sayCarCmd(tt);
         }
     }
 
