@@ -1085,6 +1085,14 @@ public class DashService extends Service {
                 postEvent("{type:\"turn\",dir:" + d + "}");
                 /* 非智驾领航：转向灯联动侧雷达 */
                 if (cfg.pilotEnabled) PilotView.turn(DashService.this, d);
+            } else if ("PILOT_STEERING_ANGLE".equals(flag)) {
+                /* 非智驾领航：方向盘角度 → 两条车道线跟着弯（演示级，不是真实路形） */
+                if (cfg.pilotEnabled && cfg.pilotLanes) {
+                    Object v = signals.cached(flag);
+                    PilotView.steer(DashService.this,
+                            v instanceof Number ? ((Number) v).doubleValue() : 0,
+                            cfg.pilotLaneCurve, cfg.pilotLaneSmooth, cfg.pilotLaneThrottle);
+                }
             } else if ("DOOR_OPEN_STATUS".equals(flag)) {
                 /* 四门位图：0主驾 1副驾 2左后 3右后 */
                 int mask = 0;

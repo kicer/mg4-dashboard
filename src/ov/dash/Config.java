@@ -75,6 +75,11 @@ final class Config {
     boolean pilotLanes = true;
     int pilotLaneColor = 0;   // 0/1/2 白 3 黄 4 蓝
     int pilotLaneType = 2;    // 2 实线 3 虚线 4 双实线
+    /** 车道线随方向盘弯：C2 = 每度基准曲率(1e-5) × 角度 × 转弯幅度百分比。
+        负号表示左打轮往左弯（实车标定）。 */
+    int pilotLaneCurve = 100;        // 转弯幅度百分比，100 = 基准（每度曲率 1e-5）
+    double pilotLaneSmooth = 0.5;    // 一阶平滑系数 0~1，越小越跟手越抖
+    int pilotLaneThrottle = 150;     // 更新间隔毫秒，角度推送每秒 20+ 次
 
     final List<Screen> screens = new ArrayList<>();
 
@@ -146,6 +151,9 @@ final class Config {
             c.pilotLanes = pl.optBoolean("lanes", c.pilotLanes);
             c.pilotLaneColor = pl.optInt("laneColor", c.pilotLaneColor);
             c.pilotLaneType = pl.optInt("laneType", c.pilotLaneType);
+            c.pilotLaneCurve = pl.optInt("laneCurve", c.pilotLaneCurve);
+            c.pilotLaneSmooth = pl.optDouble("laneSmooth", c.pilotLaneSmooth);
+            c.pilotLaneThrottle = pl.optInt("laneThrottle", c.pilotLaneThrottle);
         }
         JSONObject sk = o.optJSONObject("steerKeys");
         if (sk != null) {
@@ -231,6 +239,9 @@ final class Config {
             pl.put("lanes", pilotLanes);
             pl.put("laneColor", pilotLaneColor);
             pl.put("laneType", pilotLaneType);
+            pl.put("laneCurve", pilotLaneCurve);
+            pl.put("laneSmooth", pilotLaneSmooth);
+            pl.put("laneThrottle", pilotLaneThrottle);
             o.put("pilot", pl);
             JSONObject h = new JSONObject();
             h.put("enabled", httpEnabled);

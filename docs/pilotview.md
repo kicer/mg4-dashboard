@@ -233,9 +233,37 @@ pilotview 的 dex 里有整套 **`android.car` / `CarPropertyManager`**（`Vehic
 
 原因：`Lane` 组的 `LowLineC0~C3` 是**同一条车道线的几何**，`LowLineColor`（白/黄）与
 `LowLineFuncStatus`（蓝/红生长闪烁）只是这条线的两种显示态，不能同时各画一条。
-独立引导线大概率走 protobuf 那条 native 通道（`LaneInfoStructType`），进程外喂不进去。
+独立引导线大概率走 protobuf 那条 native 通道（`LaneInfoStructType`），进程外喂不进去（§9 已查实：本机固件没有 `REnvFusionModel` 的 provider 实现）。
 
-**能用的只有**：车道线（颜色/线型/弧度可配）+ 雷达弧（后/侧）+ 变道框。铺面、独立蓝引导线放弃。
+**能用的只有**：车道线（颜色/线型/弧度可配）+ 雷达弧（后/侧）+ 变道框。铺面、独立蓝引导线、旁车车模、刹车灯放弃（刹车灯看 4.3.4）。
+
+### 4.3.4 刹车灯：做不了（字段在这台车没视觉输出）
+
+实车踩刹车，车模尾灯不亮——原厂 pilotview 自己拿不到这个数据。能拿到的信号是
+**`EPT_BRK_PDL_DSCRT_INPT_STS`**（light 服务，踩下 0→1，`IBRKLGHTON` 一路是 0 不能用）。
+但往车模里灌了三种写法都不亮（0.3s 循环保活，同一循环里 `TurnLeftLight`、`CarHeadlight` 都正常）：
+
+| 写的字段 | 结果 |
+|---|---|
+| `Cluster.Car.BrakeLight = 1` | ❌ 不亮（绑定在 `main.kzb` 里存在，与 `Cluster.Car.CarHeadlight` 并列） |
+| `Car.Interface.BrakeLightState = 1` | ❌ 不亮（这是 shader 真正用的属性） |
+| `Cluster.Car.RearFogLight` / `ShowWidthLight` = 1 | ❌ 想当替身，也不亮 |
+
+原因看 `pilotview.kzb` 的刹车灯 shader：亮度是
+`LampColor * BrakeLightColor * BrakeLightState * step(0.5, posColor.r)`，
+中间的材质属性 `BrakeLightColor` 数据模型碰不到；它默认为 0 的话状态再置 1 也没用。
+
+**对照正常的**：`Cluster.Car.CarHeadlight`（近光）、`TurnLeftLight`（左转向灯闪）、
+`TurnBlueLight`（智驾小蓝灯 ❌）—— 这几个是数据模型里确实通的了。
+
+### 4.3.5 旁车车模：没有数据模型入口
+
+`data.xml` 267 个参数里只有自车 `Cluster.Car` 和变道框 `VirtualCarPos`（可当作“旁边有个目标白框”的变通），
+**没有任何目标车节点**。`pilotview.kzb` 里的 `Obj_Car_1` / `InstancedRenderer` /
+`Pilot_Interface.Object.RendererData_1..N` 那套资源只能由 native（protobuf TrafficParticipant）喂。
+
+实测：`IDataInterface` 只能写 `Cluster.*`，写 `Pilot_Interface.*` 无效（拿同一个雷达弧做对照：
+`Cluster.PilotView.Radar.Radar_Back=1` 亮，`Pilot_Interface.RadarOrPDCOrACC.Radar_Back=1` 不亮）。
 
 ### 4.3.2 转向灯联动侧雷达
 
@@ -448,3 +476,84 @@ QNX 日志里 `datamanagerservice` 有 key **`Account_Cluster_ViewMode`**
 | **长按 MODE（middleware 的 (type=1, mode=2) 漏判）→ 自己拉起 ClusterSR** | ← 只剩这条，**未验证**（要先把 keycode 515 注册上） |
 
 拉起副屏的两种手法见 §2.1（`am start --display 1` 两次，或 `am stack move-task <taskId> <naviStackId> true`）。
+
+## 9. protobuf / ASF（SOA）发布通道：本机固件没有 provider 实现
+
+动机：想要「独立蓝色引导线 / 铺面」这种 kanzi 数据模型里没有的东西，先试能不能自己往智驾域那套
+someip/protobuf 通道（`REnvFusionModel.TrafficRoad`）灌。结论：**发布不了，不是权限/角色问题，
+是本机固件压根没装这个服务的 provider 侧二进制**。下面每条都能复现。
+
+### 9.1 已确认（可复现）
+
+1. `com.zone.api.soa`（ASF 2.4.35.4）在普通 app 里能跑通：`Runtime.Init()` → `ServiceNode("ovdashprobe")`
+   → `StartService()` 返回 `EC_SUCCESS`；`CreatePublisher(TrafficRoad 通道)` 也返回对象。
+   对应调试端点 `/soa`（探针代码 `src/ov/dash/SoaProbe.java` 在 soa-probe 分支，未合入 master），
+   manifest 里必须有 `<uses-library android:name="com.zone.api.soa" android:required="false"/>`。
+2. 通道名不是猜的：反射 `com.zone.api.asf.renvfusionmodel.trafficroad.TrafficRoad` 的常量
+   `CHANNEL_RENVFUSIONMODEL_TRAFFIC_ROAD_NOTIFIER_1` →
+   `REnvFusionModel|Instance:1|TrafficRoad|REnvFusionModel_SC_ICM_IVI/REnvFusionModel_SC_ICM_IVIRootSwc/RP_REnvFusionModel_1`
+3. `Publish()` 返回 `EC_FAILED`。soa.jar 里的错误码表：`EC_SUCCESS / EC_FAILED / EC_INVALID_DATA /
+   EC_NOT_SUPPORT / EC_NO_RESPONSE / EC_PERMISSION_DENIED / EC_SERVER_NOT_AVAILABALE / EC_TIME_OUT`
+   → 拿到的**不是** `EC_PERMISSION_DENIED`，所以不是权限/角色被拒。
+4. ASF 自己的日志（`/mnt/vendor/logdata/sovp/someip/<包名>/log_0000.log`，adb shell 可读）在
+   建 Publisher 时就报了缺件：
+
+```
+W/ASFI: [ServiceCommon]Unable to find plugin path from either enviromental path: /vendor/lib64/librenvfusionmodel_provider.so or built-in path: /usr/lib64/librenvfusionmodel_provider.so
+E/ASFI: [ServicePluginManager]Unable to dlopen plugin library: librenvfusionmodel_provider.so, error: dlopen failed: library "librenvfusionmodel_provider.so" not found
+```
+
+5. 插件数与配置表一一对应：`/vendor/lib64` 里 `*_provider.so` **25 个**、`*_consumer.so` **61 个**；
+   `/vendor/etc/sovp/com_binding_info.json` 111 条绑定里正好 **25 条 Provider**。
+   `REnvFusionModel` 只有 Consumer 条目、只有 `librenvfusionmodel_consumer.so`。
+6. `/vendor/etc/sovp/com_application.json`（someipd 实例表，91 条）里服务号 12335（REnvFusionModel）
+   **只有 `Consumer_ServiceID_12335_InstanceID_1`**，没 Provider 实例
+   （对照：4196 CountdownService 两条都有）。
+7. 持有 Provider 角色的是系统 app **`com.zone.service.soaservice`**（pid 4336 一直在），它用 `PP_`
+   specifier 在发 NavigationInfo / SDMapToHDService / InfoUpdateFromICM / VideoFileService …
+   → 这就是「provider 侧在本机是通的」的现成对照。
+
+### 9.2 换失败方式的对照实验（会让 ov.dash 崩）
+
+拿一个**本机确实装了 provider 插件**的服务试（CountdownService，服务号 4196，
+`CHANNEL_COUNTDOWNSERVICE_COUNTDOWN_TIMER_1`）→ `CreatePublisher` 直接 **SIGABRT**：
+
+```
+#01 libsovp-ap-ara_core.so        sovpap::core::Abort(char const*)
+#02..#08 libcountdownservice_provider.so
+#09 libsovp_asf.so                zone::sovp::asf::PublisherBase::PublisherBase(...)
+#10..    ov.dash.SoaProbe.run
+```
+
+原因在 ASF 日志里：Java 侧常量的 specifier 是**消费侧** `RP_`，skeleton 表里登记的是提供侧 `PP_`，
+resolve 不到就 abort：
+
+```
+I/ASFI: [ServicePluginBase]Creating Service: CountdownService|Instance:1|CountdownTimer|CountdownService_SC_ICM/.../RP_CountdownService_1
+I/ASFP: [CountdownServiceSkeletonPlugin]RunTime Inited
+I/CMcom: [Runtime]MapPortToInstance:36: Add global data information. (ServiceID:0x1064,...,instance_specifier:CountdownService_SP_ICM/.../PP_CountdownService_1).
+E/CMcom: [Runtime]ResolveInstanceIDs:357: skeleton::ResolveInstanceIDs: instance specifier for ServiceInstanceMap( CountdownService_SC_ICM/.../RP_CountdownService_1).
+```
+
+（崩溃栈寄存器里残留的字符串也是 `...pecifier...`。）
+
+### 9.3 已排除
+
+| 猜测 | 为什么排除 |
+|---|---|
+| 角色/权限被拒 | 有专用 `EC_PERMISSION_DENIED`，拿到的是 `EC_FAILED` |
+| per-app / per-UID 绑定覆盖 | `com_binding_info.json` 没有包名/UID 字段，`com_application.json` 也是全局角色表 |
+| 通道名写错 / 缺前缀 | 常量原样反射，`CreatePublisher` 返回对象，ASF 日志里通道串完整合法 |
+| 探针姿势问题 | 对照组的失败点落在 provider 插件 dlopen 与 specifier resolve，与 TrafficRoad 的 EC_FAILED 各自对应，链条自洽 |
+
+没排除但不影响结论：`sovp_socket` 的 avc denied（permissive 放行）、`SO_PEERCRED`/UID 校验、对端 Listener 在不在。
+
+### 9.4 结论
+
+- **本机固件缺 `REnvFusionModel` 的 provider 实现**（`librenvfusionmodel_provider.so` 没装，绑定表/实例表里
+  也没有它的 Provider 条目）→ 任意外部进程都发布不了 TrafficRoad。要绕过除非有 root 改 `/vendor`
+  （我们只有 `uid=2000 shell`），或厂商补 provider 插件。
+- 独立蓝色引导线 / 铺面**只能**走 kanzi 数据模型（§4.3.3 那套），protobuf 这路不必再试。
+- `/soa` 探针保留在 **soa-probe 分支**，加了护栏：`SoaProbe.PROVIDER_SVC` 列了那 25 个有 `_provider.so` 的服务，
+  命中就直接返回 `refuse:` 而不建 Publisher（实测 Countdown 通道 → 软拒绝，进程不崩）。
+  重新验证用：`/soa?op=pub`（默认 TrafficRoad）。

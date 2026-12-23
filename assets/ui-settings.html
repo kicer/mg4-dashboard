@@ -613,6 +613,18 @@
             <div class="k">车道类型</div>
             <div class="v"><span class="seg" id="pilot-lane-type"></span></div>
           </div>
+          <div class="row">
+            <div class="k">转弯幅度</div>
+            <div class="v inline"><input type="range" class="uc-range" id="pilot-lane-curve" min="20" max="300" step="10" style="flex:1"><span class="rnote" id="pilot-lane-curve-note"></span></div>
+          </div>
+          <div class="row">
+            <div class="k">平滑度</div>
+            <div class="v inline"><input type="range" class="uc-range" id="pilot-lane-smooth" min="0.05" max="1" step="0.05" style="flex:1"><span class="rnote" id="pilot-lane-smooth-note"></span></div>
+          </div>
+          <div class="row">
+            <div class="k">更新间隔</div>
+            <div class="v inline"><input type="range" class="uc-range" id="pilot-lane-throttle" min="50" max="500" step="10" style="flex:1"><span class="rnote" id="pilot-lane-throttle-note"></span></div>
+          </div>
         </div>
       </div>
       </div>
@@ -1178,6 +1190,55 @@ function renderPilot() {
   segFill('pilot-lane-type', [[2, '实线'], [3, '虚线'], [4, '双实线']],
     function () { return cfg.pilot.laneType === undefined ? 2 : cfg.pilot.laneType; },
     function (v) { cfg.pilot.laneType = v; markDirty(); });
+
+  /* 转弯幅度：百分比，100=基准曲率 */
+  (function () {
+    var r = document.getElementById('pilot-lane-curve');
+    var n = document.getElementById('pilot-lane-curve-note');
+    if (!r) return;
+    var p = (cfg.pilot.laneCurve === undefined) ? 100 : cfg.pilot.laneCurve;
+    r.value = p;
+    n.textContent = p + '%';
+    r.oninput = function () {
+      var v = parseInt(r.value, 10);
+      if (!isFinite(v)) return;
+      cfg.pilot.laneCurve = v;
+      n.textContent = v + '%';
+      markDirty();
+    };
+  })();
+  /* 平滑度 */
+  (function () {
+    var r = document.getElementById('pilot-lane-smooth');
+    var n = document.getElementById('pilot-lane-smooth-note');
+    if (!r) return;
+    var s = (cfg.pilot.laneSmooth === undefined) ? 0.5 : cfg.pilot.laneSmooth;
+    r.value = s;
+    n.textContent = Math.round(s * 100) + '%';
+    r.oninput = function () {
+      var v = parseFloat(r.value);
+      if (!isFinite(v)) return;
+      cfg.pilot.laneSmooth = v;
+      n.textContent = Math.round(v * 100) + '%';
+      markDirty();
+    };
+  })();
+  /* 更新间隔 */
+  (function () {
+    var r = document.getElementById('pilot-lane-throttle');
+    var n = document.getElementById('pilot-lane-throttle-note');
+    if (!r) return;
+    var t = (cfg.pilot.laneThrottle === undefined) ? 150 : cfg.pilot.laneThrottle;
+    r.value = t;
+    n.textContent = t + 'ms';
+    r.oninput = function () {
+      var v = parseInt(r.value, 10);
+      if (!isFinite(v)) return;
+      cfg.pilot.laneThrottle = v;
+      n.textContent = v + 'ms';
+      markDirty();
+    };
+  })();
 }
 
 function renderConfig() {
@@ -2036,6 +2097,9 @@ function load() {
   if (cfg.pilot.lanes === undefined) cfg.pilot.lanes = true;
   if (cfg.pilot.laneColor === undefined) cfg.pilot.laneColor = 0;
   if (cfg.pilot.laneType === undefined) cfg.pilot.laneType = 2;
+  if (cfg.pilot.laneCurve === undefined) cfg.pilot.laneCurve = 100;
+  if (cfg.pilot.laneSmooth === undefined) cfg.pilot.laneSmooth = 0.5;
+  if (cfg.pilot.laneThrottle === undefined) cfg.pilot.laneThrottle = 150;
   screensSnap = JSON.stringify(cfg.screens);
   clickSnap = !!cfg.overlayClickable;
 

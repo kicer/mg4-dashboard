@@ -56,6 +56,7 @@ final class PilotView {
             f(c, "Cluster.PilotView.Lane.LowLineEnd_" + side, 0.0);
         }
         i(c, "Cluster.PilotView.Common.PVState", 0);
+        shownC2 = 0;
         Log.e(TAG, "pilot lanes cleared");
     }
 
@@ -64,6 +65,10 @@ final class PilotView {
         KanziFeed.set(c, "Cluster.PilotView.Common.PVState", "i", "1");
         f(c, "Cluster.PilotView.Lane.LowLineC0_Left", 1.75);
         f(c, "Cluster.PilotView.Lane.LowLineC0_Right", -1.75);
+        f(c, "Cluster.PilotView.Lane.LowLineC1_Left", 0.0);
+        f(c, "Cluster.PilotView.Lane.LowLineC1_Right", 0.0);
+        f(c, "Cluster.PilotView.Lane.LowLineC2_Left", shownC2);
+        f(c, "Cluster.PilotView.Lane.LowLineC2_Right", shownC2);
         i(c, "Cluster.PilotView.Lane.LowLineType_Left", type);
         i(c, "Cluster.PilotView.Lane.LowLineType_Right", type);
         i(c, "Cluster.PilotView.Lane.LowLineColor_Left", color);
@@ -73,6 +78,28 @@ final class PilotView {
         f(c, "Cluster.PilotView.Lane.LowLineEnd_Left", 60.0);
         f(c, "Cluster.PilotView.Lane.LowLineEnd_Right", 60.0);
         Log.e(TAG, "pilot lanes drawn");
+    }
+
+    /** 方向盘角度 → 两条车道线的曲率 C2（y = C0 + C1·z + C2·z² + C3·z³）。
+        方向盘角度是「车现在在转」不是「前方路形」，所以这只是演示级的弯。
+        更新间隔 + 一阶平滑，不然每秒 20 多次会抖。 */
+    private static final double BASE_K = -1e-5;   /* 100% 基准每度曲率；负=左打轮往左弯 */
+    private static double shownC2;
+    private static long lastSteerAt;
+
+    static void steer(Context c, final double angle,
+                      final int curvePct, final double smooth, final int throttleMs) {
+        long now = System.currentTimeMillis();
+        if (now - lastSteerAt < throttleMs) return;
+        lastSteerAt = now;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                double target = angle * BASE_K * (curvePct / 100.0);
+                shownC2 += (target - shownC2) * smooth;
+                f(c, "Cluster.PilotView.Lane.LowLineC2_Left", shownC2);
+                f(c, "Cluster.PilotView.Lane.LowLineC2_Right", shownC2);
+            }
+        }, "ovdash-pilot-steer").start();
     }
 
     /** 挂 R 档显示后雷达弧（红色，data.xml: Radar_Back 1=红 2=黄）；出 R 复位。
