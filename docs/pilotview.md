@@ -220,6 +220,23 @@ pilotview 的 dex 里有整套 **`android.car` / `CarPropertyManager`**（`Vehic
 有意义；灌 `Cluster.Car.*` 这类会跟 VHAL 的实时值打架（实测 `CarColor` 灌 1/2 都不变色、
 `WheelAngle` 0.5/1.0 都看不出 —— 这两个字段没绑/被覆盖）。
 
+### 4.3.3 「引导线 / 铺面」排查结论（都不通，别再试）
+
+想要「白色车道线 + 中间蓝色引导线（带弧度）」，这个 pilotview.kzb 里**没有对应元素**：
+
+| 字段 | 结果 |
+|---|---|
+| `CruiseLaneStatus=1`（巡航蓝） | ❌ 无视觉变化（单独 / 带几何参数都试过） |
+| `VehiclePavement.ACC_State=1`（蓝色铺面） | ❌ 无视觉变化（含完整组合） |
+| `LowLineFuncStatus=2/4`（蓝实/红闪） | ⚠️ 只是把车道线**染色**，不是独立第二条线 |
+| `ChangeLane.*` | 只有「变道框 + 斜线」，无颜色、无弧形引导线 |
+
+原因：`Lane` 组的 `LowLineC0~C3` 是**同一条车道线的几何**，`LowLineColor`（白/黄）与
+`LowLineFuncStatus`（蓝/红生长闪烁）只是这条线的两种显示态，不能同时各画一条。
+独立引导线大概率走 protobuf 那条 native 通道（`LaneInfoStructType`），进程外喂不进去。
+
+**能用的只有**：车道线（颜色/线型/弧度可配）+ 雷达弧（后/侧）+ 变道框。铺面、独立蓝引导线放弃。
+
 ### 4.3.2 转向灯联动侧雷达
 
 启用 pilot 后，服务端推 `PILOT_DIRCN_IND_LAMP_STS`（实时订阅）：
