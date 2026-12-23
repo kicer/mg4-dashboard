@@ -862,6 +862,7 @@ public class DashService extends Service {
         cfg.live2d = fresh.live2d;
         cfg.l2dScale = fresh.l2dScale;
         cfg.gearVoiceOn = fresh.gearVoiceOn;
+        cfg.gearDAvm = fresh.gearDAvm;
         cfg.gearVoiceP = fresh.gearVoiceP;
         cfg.gearVoiceD = fresh.gearVoiceD;
         cfg.gearVoiceR = fresh.gearVoiceR;
@@ -1119,6 +1120,10 @@ public class DashService extends Service {
             lastEvGear = gear;
             /* 离开 R：停掉车外喇叭循环（放总开关判断之前，否则关了开关就停不掉） */
             if (prev == 3 && gear != 3) HttpFeed.hornStopCarCmd();
+            /* D 档自动环视：独立于换挡语音总开关 */
+            if (gear == cfg.gearD && cfg.gearDAvm) {
+                HttpFeed.runCmd(this, "broadcast=com.zone.service.avmservie.action.avm", true);
+            }
             if (!cfg.gearVoiceOn) return;   /* 换挡语音总开关：车内文案 + 车外喇叭都受它管 */
             /* R 档车外喇叭：进 R 且配了音频，循环播放直到离开 R（同受总开关限制） */
             if (gear == 3 && cfg.gearVoiceRFile != null && !cfg.gearVoiceRFile.isEmpty()) {

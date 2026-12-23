@@ -50,6 +50,8 @@ final class Config {
     int gearD = 5;
     /** 换挡语音：档位变化时由页面播报的文本，空串 = 不播。 */
     boolean gearVoiceOn = false;
+    /** D 档自动环视：挂入 D 档时发 360 广播 */
+    boolean gearDAvm = false;
     String gearVoiceP = "已锁ding";
     String gearVoiceD = "出发啦！";
     String gearVoiceR = "dao车请注意";
@@ -174,6 +176,7 @@ final class Config {
             c.gearP = tr.optInt("gearP", c.gearP);
             c.gearD = tr.optInt("gearD", c.gearD);
             c.gearVoiceOn = tr.optBoolean("voiceOn", c.gearVoiceOn);
+            c.gearDAvm = tr.optBoolean("avmOnD", c.gearDAvm);
             c.gearVoiceP = tr.optString("voiceP", c.gearVoiceP);
             c.gearVoiceD = tr.optString("voiceD", c.gearVoiceD);
             c.gearVoiceR = tr.optString("voiceR", c.gearVoiceR);
@@ -242,6 +245,7 @@ final class Config {
             tr.put("gearP", gearP);
             tr.put("gearD", gearD);
             tr.put("voiceOn", gearVoiceOn);
+            tr.put("avmOnD", gearDAvm);
             tr.put("voiceP", gearVoiceP == null ? "" : gearVoiceP);
             tr.put("voiceD", gearVoiceD == null ? "" : gearVoiceD);
             tr.put("voiceR", gearVoiceR == null ? "" : gearVoiceR);

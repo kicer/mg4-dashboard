@@ -61,7 +61,7 @@
   .pane{display:none}
   .pane.on{display:block}
 
-  /* 配置页内部子 tab：全局显示 / 按键及语音 / 行程记录 */
+  /* 配置页内部子 tab：全局显示 / 按键及换挡 / 行程记录 */
   .subtabs{display:-webkit-flex;display:flex;margin-bottom:24px;border-bottom:1px solid var(--border)}
   .subtab{padding:14px 30px;font-size:19px;color:var(--text2);cursor:pointer;
     border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}
@@ -201,7 +201,7 @@
   .split-r{-webkit-flex:0 0 440px;flex:0 0 440px;width:440px;
     border-left:1px solid var(--border);padding-left:44px}
   .sub-t{font-size:17px;color:var(--text2);letter-spacing:.5px;margin-bottom:18px}
-  .steer-stars{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:2px 0 8px}
+  .steer-stars{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:2px 0 24px}
   .skey-btn{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;
     -webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;
     gap:7px;padding:12px 6px;min-height:64px;min-width:0;border:1px solid var(--border2);
@@ -219,7 +219,7 @@
   .skey-btn.on{border-color:var(--accent);background:var(--accent)}
   .skey-btn.on .skey-icon{color:#fff}
   .skey-btn.on .skey-state{color:#fff;font-weight:600}
-  .steer-dpad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:2px 0 8px}
+  .steer-dpad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:2px 0 24px}
   .dpad-empty{border:0;padding:0}
   .row .k.narrow{width:auto}
   .act{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;
@@ -463,7 +463,7 @@
     <div class="pane" id="pane-config">
       <div class="subtabs">
         <div class="subtab on" data-sub="display">全局设置</div>
-        <div class="subtab" data-sub="input">按键及语音</div>
+        <div class="subtab" data-sub="input">按键及换挡</div>
         <div class="subtab" data-sub="trip">行程记录</div>
         <div class="subtab" data-sub="pilot">非智驾领航</div>
         <div class="subtab" data-sub="uiconfig">用户配置</div>
@@ -492,7 +492,7 @@
       </div>
       </div>
 
-      <!-- 按键及语音：换挡语音 + 方向盘自定义键 -->
+      <!-- 按键及换挡：换挡语音 + 方向盘自定义键 -->
       <div class="subpane" id="sub-input">
       <div class="grid2">
         <div class="box gear-voice">
@@ -508,23 +508,27 @@
           <div class="row"><div class="k">驻车</div><div class="v"><input type="text" id="gv-parking" placeholder="不播报"><button class="mini gv-play" data-k="Parking">播放</button></div></div>
           <div class="row"><div class="k">左转</div><div class="v"><input type="text" id="gv-left" placeholder="不播报"><button class="mini gv-play" data-k="Left">播放</button></div></div>
           <div class="row"><div class="k">右转</div><div class="v"><input type="text" id="gv-right" placeholder="不播报"><button class="mini gv-play" data-k="Right">播放</button></div></div>
+          <div class="row">
+            <div class="k">D档自动环视</div>
+            <div class="v inline"><span id="gear-avm-d"></span><span class="rnote">挂入D档起步时，自动打开360°环视画面</span></div>
+          </div>
           <div class="row"><div class="k">R档车外喇叭</div><div class="v file-row"><button class="val page" id="gv-rfile">(未选择)</button><button class="mini" id="gv-rfile-play">播放</button><button class="mini" id="gv-rfile-clear">清空</button></div></div>
         </div>
 
         <div class="box">
           <div class="box-h">
-            <div class="box-t">方向盘按键<span class="tag">★键点击切换；摇杆键由主屏接管</span></div>
+            <div class="box-t">方向盘按键<span class="tag">只负责接管按键，具体功能由html页面响应</span></div>
           </div>
           <div class="row"><div class="k narrow">启用</div><div class="v inline"><span id="steer-enable"></span><span class="rnote">打开后接管下方按键</span></div></div>
 
-          <div class="sub-t">左右★键</div>
+          <div class="sub-t">左右★键<span class="rnote">独占仅本应用响应；转发则系统原功能与本应用同时响应</span></div>
           <div class="steer-stars">
             <button class="skey-btn" id="sk-507" type="button"></button>
             <button class="skey-btn" id="sk-523" type="button"></button>
             <div class="dpad-empty"></div>
           </div>
 
-          <div class="sub-t">右侧摇杆键</div>
+          <div class="sub-t">右侧摇杆键<span class="rnote">可配置长按中键切换空调模式</span></div>
           <div class="steer-dpad">
             <div class="dpad-empty"></div>
             <button class="skey-btn" id="sk-512" type="button"></button>
@@ -536,6 +540,12 @@
             <button class="skey-btn" id="sk-513" type="button"></button>
             <div class="dpad-empty"></div>
           </div>
+
+          <div class="sub-t">右侧模式切换键<span class="rnote">非智驾领航启用后支持长按切领航视图</span></div>
+          <div class="steer-stars">
+            <button class="skey-btn" id="sk-515" type="button"></button>
+          </div>
+
         </div>
       </div>
       </div>
@@ -1064,6 +1074,10 @@ function keyIcon(k) {
       return '<svg viewBox="0 0 20 20" width="26" height="26"><polyline points="4 7.5 10 13.5 16 7.5"' + s + '/></svg>';
     case 'play':
       return '<svg viewBox="0 0 20 20" width="26" height="26"><path d="M6.5 3.5 16 10 6.5 16.5Z" fill="currentColor"/></svg>';
+    case 'mode':
+      return '<svg viewBox="0 0 20 20" width="26" height="26">'
+        + '<rect x="3" y="4" width="14" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/>'
+        + '<rect x="2.5" y="11.5" width="6.5" height="5" rx="1" fill="currentColor"/></svg>';
   }
   return '';
 }
@@ -1106,6 +1120,7 @@ function renderSteerKeys() {
     ['510', 'right', '510'],
     ['513', 'down', '513']
   ];
+  var EXTRA = [['515', 'mode', '模式']];
   if (!cfg.steerKeys) cfg.steerKeys = {};
   if (cfg.steerEnabled === undefined) cfg.steerEnabled = true;
   var en = document.getElementById('steer-enable');
@@ -1127,6 +1142,12 @@ function renderSteerKeys() {
       paintKey(btn, k[0], k[1]);
     };
     paintKey(btn, k[0], k[1]);
+  });
+  /* 右侧模式切换键：只读展示 */
+  EXTRA.forEach(function (k) {
+    var btn = document.getElementById('sk-' + k[0]);
+    if (!btn) return;
+    paintJoystick(btn, k[1], k[2] || '模式');
   });
   /* 摇杆键：只读展示，音乐透传 / 空调接管 */
   JOY.forEach(function (k) {
@@ -1191,6 +1212,12 @@ function renderConfig() {
     markDirty();
     if (v) { gvArm = true; gvDone = {}; }   /* 手动打开启用：5 个按钮全部提示为待合成 */
     gvSync();
+  }));
+  var gad = document.getElementById('gear-avm-d');
+  gad.innerHTML = '';
+  gad.appendChild(mkSwitch(!!cfg.trip.avmOnD, function (v) {
+    cfg.trip.avmOnD = v;
+    markDirty();
   }));
   var gvBase = {};                       /* 已保存文案，用于判断这行有没有改过 */
   var gvDone = {};                       /* 按当前文案已点过合成的 */

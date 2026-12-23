@@ -1702,7 +1702,10 @@ window.onData = function (d) {
         var sid = hit.idx;
         sceneOn = (sceneOn === sid) ? 0 : sid;
         var sOn = (sceneOn === sid);
-        var sq = 'scene=' + sid + (sOn ? '&op=start' : '&op=stop');
+        var sq = 'broadcast=' + (sOn ? 'action.smartscene.start' : 'action.smartscene.stop')
+              + '&args=-n%20com.zone.hmi.smartscene/.widget.receiver.WidgetReceiver'
+              + '%20--ei%20sceneId%20' + sid
+              + '%20--es%20operation%20' + (sOn ? 'start' : 'stop');
         try { dash.run(sq, false); } catch (e2) {}
         if (typeof VOICE !== 'undefined') {
           var sl = SW['scene' + sid].label;
@@ -1782,7 +1785,7 @@ window.onData = function (d) {
         note: '长按右★键抬起时用车外喇叭播放' },
       { key: 'centerKeyMode', label: '右侧摇杆中键', type: 'select',
         options: [['music', '仅音乐'], ['climate', '长按空调']], default: 'climate',
-        note: '仅音乐：中键只控制播放/暂停；长按空调：长按进入空调控制模式' },
+        note: '长按进入空调控制模式（上下温度、左右风量、中间循环）' },
       { key: 'climateTimeout', label: '空调模式超时', type: 'select',
         options: [['5', '5 秒'], ['10', '10 秒'], ['15', '15 秒'], ['30', '30 秒'], ['60', '60 秒']],
         default: '15', note: '无操作多少秒后自动退回音乐模式' }

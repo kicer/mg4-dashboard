@@ -1210,14 +1210,9 @@ final class HttpFeed {
 
     /** /run 统一分发：carcmd 优先，失败回退 act/aidl。返回统一 JSON。quiet=true 不播点击音。 */
     private String dispatchRun(String form, boolean quiet) {
-        /* ③ 场景触发：scene=<id> 走 adb 广播（am broadcast action.smartscene.start）。
-           固定场景没有语音语义，carcmd 不认；广播是场景命令表实测的可靠通道。
-           op=start（默认）触发，op=stop 退出（命令表里 stop 也走同一条广播，只是 action 不同）。 */
-        String scene = param(form, "scene");
-        if (scene != null && !scene.isEmpty()) {
-            String op = param(form, "op");
-            boolean stop = "stop".equalsIgnoreCase(op);
-            return sceneCmd(scene, stop);
+        String bc = param(form, "broadcast");
+        if (bc != null && !bc.isEmpty()) {
+            return broadcastCmd(bc, param(form, "args"));
         }
         String cmd = param(form, "cmd");
         // ① 有 cmd 先试 carcmd
@@ -1251,26 +1246,25 @@ final class HttpFeed {
         return "{\"ok\":false,\"reason\":\"carcmd unavailable and no fallback params\"}";
     }
 
-    /** 触发/退出固定场景：adb shell 广播 start/stop。scene 必须是数字 id，防止命令拼接注入。 */
-    private String sceneCmd(String scene, boolean stop) {
-        int id;
-        try {
-            id = Integer.parseInt(scene.trim());
-        } catch (Throwable t) {
-            return "{\"ok\":false,\"reason\":\"bad scene id\"}";
+    /**
+     * 通用广播：am broadcast -a <action> [args]。
+     * action 和 args 都过白名单，禁止 shell 元字符，防止注入。
+     */
+    private String broadcastCmd(String action, String args) {
+        action = action == null ? "" : action.trim();
+        args = args == null ? "" : args.trim();
+        /* 允许字母数字和 . / _ : - = + 以及空格（args 的参数分隔符），其余一律拒绝 */
+        if (!action.matches("[A-Za-z0-9_./:+-]+") || !args.matches("[A-Za-z0-9_./:+= -]*")) {
+            return "{\"ok\":false,\"reason\":\"bad broadcast args\"}";
         }
-        String action = stop ? "action.smartscene.stop" : "action.smartscene.start";
-        String op = stop ? "stop" : "start";
-        String a = "am broadcast -a " + action
-                + " -n com.zone.hmi.smartscene/.widget.receiver.WidgetReceiver"
-                + " --ei sceneId " + id + " --es operation " + op;
+        String a = "am broadcast -a " + action + (args.isEmpty() ? "" : " " + args);
         try {
             String r = AdbShell.exec(ctx, a, 6000);
-            Log.e(TAG, "scene " + id + " " + op + ": " + (r == null ? "" : r.trim()));
-            return "{\"ok\":true,\"via\":\"scene\",\"sceneId\":" + id + ",\"op\":\"" + op + "\"}";
+            Log.e(TAG, "broadcast " + a + ": " + (r == null ? "" : r.trim()));
+            return "{\"ok\":true,\"via\":\"broadcast\",\"action\":\"" + action + "\"}";
         } catch (Throwable t) {
-            Log.e(TAG, "scene " + id + " " + op + " fail: " + t);
-            return "{\"ok\":false,\"reason\":\"" + t + "\"}";
+            Log.e(TAG, "broadcast fail: " + t);
+            return "{\"ok\":false,\"reason\":\"" + String.valueOf(t).replace('"', ' ') + "\"}";
         }
     }
 
