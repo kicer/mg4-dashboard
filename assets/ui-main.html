@@ -603,7 +603,7 @@ var sceneOn = 0;          /* 当前激活的固定场景 id；0=无。点击切�
 /* 设置卡片显示哪些区块（用户配置的 3 个独立开关） */
 var showSetLight = true, showSetWiper = true, showSetWin = true;
 /* 快捷开关表：一处定义，画开关/点击翻转/信号同步/语音文案全从这里读。
-     sig   车机信号字段名；没有 sig 的没有状态字段，只记本地值（哨兵/单踏板）
+     sig   车机信号字段名；没有 sig 的没有状态字段，只记本地值（哨兵）
      isOn  可选：信号值→布尔，缺省「非 0 即开」
      say   语音名，缺省用 label
      noRep 语音不用后端 reply，只说固定文案（无线充电/单踏板没有 reply）
@@ -624,7 +624,8 @@ var SW = {
   ventpassenger:     { label: '副驾通风', sig: 'SEAT_VENTILATION_1' },
   massdriver:        { label: '主驾按摩', sig: 'SEAT_MASSAGE_POWER_0' },
   masspassenger:     { label: '副驾按摩', sig: 'SEAT_MASSAGE_POWER_1' },
-  drive:             { label: '单踏板', noRep: true },
+  drive:             { label: '单踏板', sig: 'SIGPD_MODE', noRep: true },
+  rearfog:           { label: '后雾灯', sig: 'FOG_LIGHT_STATUS', noRep: true },
   scene1:            { label: '小憩模式', scene: 1 },
   scene11:           { label: '洗车模式', scene: 11 },
   scene17:           { label: '离车保电', scene: 17 }
@@ -1489,7 +1490,7 @@ window.onData = function (d) {
     }
   }
   if (d.WINDOW_FRONT_WIPER_SW_STS != null) wiperSwSts = Number(d.WINDOW_FRONT_WIPER_SW_STS);
-  /* 快捷开关真实状态：按 SW 表同步（哨兵/单踏板没有状态字段，保持点击后的本地值） */
+  /* 快捷开关真实状态：按 SW 表同步（哨兵没有状态字段，保持点击后的本地值） */
   for (var swk in SW) {
     var swd = SW[swk];
     if (!swd.sig || d[swd.sig] == null) continue;
@@ -1730,7 +1731,7 @@ window.onData = function (d) {
           if (hit.key === 'wiper') VOICE.say('雨刮档位' + ['低', '标准', '高', '极高'][hit.idx]);
           else if (hit.key === 'light') VOICE.say(rep || '车灯' + ACT.reg.light.opt[hit.idx]);
           else if (oq) {
-            var msg = (oq.say || oq.label) + (val ? '已打开' : '已关闭');
+            var msg = (oq.say || oq.label) + (val ? '正在打开' : '已关闭');
             VOICE.say((!oq.noRep && rep) || msg);
           }
         }
@@ -1769,7 +1770,7 @@ window.onData = function (d) {
                   ['driverheat', '主驾加热'], ['sentinel', '哨兵模式'], ['passengerheat', '副驾加热'],
                   ['ventdriver', '主驾通风'], ['ventpassenger', '副驾通风'],
                   ['massdriver', '主驾按摩'], ['masspassenger', '副驾按摩'],
-                  ['drive', '单踏板'],
+                  ['drive', '单踏板'], ['rearfog', '后雾灯'],
                   ['scene1', '小憩模式'], ['scene11', '洗车模式'], ['scene17', '离车保电']],
         default: ['winlock', 'wheelheat', 'wirelesscharging', 'driverheat', 'sentinel', 'passengerheat'],
         note: '选中要显示的项目，并按勾选先后排序，注意不要超过窗口高度！' }

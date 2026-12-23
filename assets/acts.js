@@ -70,6 +70,16 @@ var ACT = (function () {
       val: [0, 1],
       label: '车灯'
     },
+    /* 后雾灯：和单踏板一样只走无障碍——灯光页的「后雾灯」整行可点，点一下反转 */
+    rearfog: {
+      d: 0,
+      act: 'com.zone.intent.tab.light',
+      a: 'com.zone.hmi.settings/.ui.MainFragmentActivity',
+      nav: [],
+      opt: ['后雾灯'],
+      tgt: ['@outer_lights_rear_fog_container'],
+      label: '后雾灯'
+    },
     /* 键名用 wirelesscharging 不用 charge：车本身还有充电相关功能，charge 会撞语义 */
     /* 只有 aidl 一项：fire() 见到 aidl 就直接写，不再进设置页点 UI，
        所以不需要 act / a / nav / tgt（那些是无障碍那条路的参数） */
