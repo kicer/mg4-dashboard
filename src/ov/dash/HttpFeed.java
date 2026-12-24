@@ -1217,23 +1217,34 @@ final class HttpFeed {
     /** 已安装应用列表：包名 + 中文名 + 当前 installer，供控制台「应用管理」用 */
     private String appsJson() {
         PackageManager pm = ctx.getPackageManager();
-        java.util.List<PackageInfo> list = pm.getInstalledPackages(0);
+        /* 不传 flag 时部分包的 applicationInfo/loadLabel 会抛异常被跳过；
+           带上 GET_META_DATA 并降级用包名，保证一个不漏 */
+        java.util.List<PackageInfo> list = pm.getInstalledPackages(PackageManager.GET_META_DATA);
         JSONArray arr = new JSONArray();
         for (PackageInfo p : list) {
+            String label = p.packageName;
             try {
-                JSONObject o = new JSONObject();
-                String label = p.applicationInfo == null ? p.packageName
-                        : String.valueOf(p.applicationInfo.loadLabel(pm));
-                String installer = pm.getInstallerPackageName(p.packageName);
+                if (p.applicationInfo != null) {
+                    CharSequence l = p.applicationInfo.loadLabel(pm);
+                    if (l != null && l.length() > 0) label = l.toString();
+                }
+            } catch (Throwable ignore) {
+            }
+            String installer = "";
+            try {
+                installer = pm.getInstallerPackageName(p.packageName);
+            } catch (Throwable ignore) {
+            }
+            JSONObject o = new JSONObject();
+            try {
                 o.put("pkg", p.packageName);
                 o.put("label", label);
                 o.put("installer", installer == null ? "" : installer);
                 o.put("system", (p.applicationInfo != null
                         && (p.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0));
-                arr.put(o);
             } catch (Throwable ignore) {
-                // 个别包读不到 label 就跳过
             }
+            arr.put(o);
         }
         JSONObject out = new JSONObject();
         try {
@@ -1242,6 +1253,21 @@ final class HttpFeed {
         } catch (Throwable ignore) {
         }
         return out.toString();
+    }
+
+    /** 打开应用：包名白名单，monkey 起 MAIN Activity（不要求 app 有 LAUNCHER） */
+    private String openCmd(String pkg) {
+        if (pkg == null || !pkg.matches("[A-Za-z0-9_.]+")) {
+            return "{\"ok\":false,\"reason\":\"bad package\"}";
+        }
+        String a = "monkey -p " + pkg + " -c android.intent.category.LAUNCHER 1";
+        try {
+            String r = AdbShell.exec(ctx, a, 6000);
+            Log.e(TAG, "open " + pkg + ": " + (r == null ? "" : r.trim()));
+            return "{\"ok\":true,\"pkg\":\"" + pkg + "\"}";
+        } catch (Throwable t) {
+            return "{\"ok\":false,\"reason\":\"open fail\"}";
+        }
     }
 
     /** 固定语义命令：给指定包设置 installer 让它显示到桌面，包名严格白名单 */
@@ -1282,6 +1308,10 @@ final class HttpFeed {
         String installer = param(form, "installer");
         if (installer != null && !installer.isEmpty()) {
             return installerCmd(installer);
+        }
+        String open = param(form, "open");
+        if (open != null && !open.isEmpty()) {
+            return openCmd(open);
         }
         String bc = param(form, "broadcast");
         if (bc != null && !bc.isEmpty()) {

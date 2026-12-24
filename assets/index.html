@@ -63,6 +63,27 @@
   .status.wait{color:#ff9500}
 
 
+  /* 子 tab 与内容卡合体：白底圆角顶，选中项蓝色下划线 */
+  #p-install>.cats,#p-pet>.cats{background:#fff;border-radius:14px;padding:6px 10px 0;
+    margin:0 0 10px;box-shadow:0 1px 2px rgba(0,0,0,.05);gap:4px}
+  #p-install>.cats .cat,#p-pet>.cats .cat{border:0;border-radius:0;background:transparent;
+    padding:0 14px 10px;min-height:36px;color:#8e8e93;position:relative}
+  #p-install>.cats .cat.on,#p-pet>.cats .cat.on{background:transparent;color:#007aff;font-weight:600}
+  #p-install>.cats .cat.on:after,#p-pet>.cats .cat.on:after{content:'';position:absolute;
+    left:10px;right:10px;bottom:0;height:2px;background:#007aff;border-radius:2px}
+  #p-install .subpane>.card,#p-pet .subpane>.card{border-radius:14px}
+
+  /* ---- 桌面宠物 ---- */
+  .subpane{display:none}
+  .subpane.on{display:block}
+
+  /* ---- 应用管理 ---- */
+  #p-install{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  .app-row{align-items:center;cursor:pointer}
+  .app-row.on{background:#eef6ff;border-radius:8px}
+  .app-row .k em{color:#8e8e93;font-family:ui-monospace,Menlo,monospace;font-size:11px}
+  .app-row.done .k em{color:#34c759}
+
   /* ---- 文件浏览 ---- */
   #p-files{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
   .crumb{display:flex;align-items:center;gap:2px;overflow-x:auto;min-width:0;
@@ -194,17 +215,18 @@
   </header>
 
   <nav class="tabs" id="tabs">
-    <button class="tab" data-p="install">安装应用</button>
+    <button class="tab on" data-p="install">应用管理</button>
     <button class="tab" data-p="pet">桌面宠物</button>
     <button class="tab" data-p="files">文件浏览</button>
-    <button class="tab" data-p="apps">应用管理</button>
     <button class="tab" data-p="data">实时数据</button>
   </nav>
 
-  <!-- ================= 安装应用 ================= -->
+  <!-- ================= 应用管理 ================= -->
   <section class="pane" id="p-install">
-    <div class="card">
-      <h2>安装应用</h2>
+    <div class="cats" id="m-cats"></div>
+    <div class="subpane on" id="m-install">
+      <div class="card">
+        <h2>安装应用</h2>
       <p class="desc">
         上传后由车机以<b>应用商店模式</b>安装，保留桌面图标与既有权限。
       </p>
@@ -232,6 +254,17 @@
       <button class="btn" id="upload" disabled>上传并安装</button>
       <div class="progress" id="progress"><i id="bar"></i></div>
       <div class="status" id="status"></div>
+      </div>
+    </div>
+
+    <div class="subpane" id="m-apps">
+      <!-- 应用列表 -->
+    <div class="bar">
+      <input type="search" id="app-q" placeholder="搜索应用名或包名…" autocomplete="off">
+    </div>
+    <div class="cats" id="app-cats"></div>
+    <div class="list" id="app-list"><div class="empty">加载中…</div></div>
+    <div class="fsel" id="app-sel"></div>
     </div>
   </section>
 
@@ -260,19 +293,6 @@
     </div>
   </section>
 
-  <!-- ================= 应用管理 ================= -->
-  <section class="pane" id="p-apps">
-    <div class="bar">
-      <input type="search" id="app-q" placeholder="搜索应用名或包名…" autocomplete="off">
-    </div>
-    <label class="opt app-opt">
-      <input type="checkbox" id="app-hide" checked>
-      <span>隐藏公共系统应用<em>排除 Android / 高通 / Google 等，搜索时始终显示全部</em></span>
-    </label>
-    <div class="list" id="app-list"><div class="empty">加载中…</div></div>
-    <div class="foot" id="app-status"></div>
-  </section>
-
   <!-- ================= 数据 ================= -->
   <section class="pane" id="p-data">
     <div class="bar">
@@ -286,8 +306,10 @@
 
   <!-- ================= 桌面宠物 ================= -->
   <section class="pane" id="p-pet">
-    <div class="card">
-      <h2>Live2D 模型</h2>
+    <div class="cats" id="pet-cats"></div>
+    <div class="subpane on" id="pet-live2d">
+      <div class="card">
+        <h2>Live2D 模型</h2>
       <p class="desc">
         上传模型 <b>zip</b> 到 <b>/sdcard/Download/</b><br>
         需在<b>车机 APP 端 → 扩展 → 桌面宠物 → 模型</b>里选择后导入。
@@ -301,9 +323,11 @@
       <button class="btn" id="petzipgo" disabled>上传到车机</button>
       <div class="status" id="petzipst"></div>
     </div>
+    </div>
 
-    <div class="card">
-      <h2>简单宠物图</h2>
+    <div class="subpane" id="pet-png">
+      <div class="card">
+        <h2>简单宠物图</h2>
       <p class="desc">
         上传到 <b>/sdcard/Download/ov.dash/pet.png</b><br>
         按短边见方自动缩放，建议使用 PNG 透明底色图片。
@@ -316,6 +340,7 @@
       <div class="fileinfo" id="petpnginfo"></div>
       <button class="btn" id="petpnggo" disabled>上传到车机</button>
       <div class="status" id="petpngst"></div>
+    </div>
     </div>
   </section>
 
@@ -373,8 +398,8 @@ document.getElementById('tabs').addEventListener('click', function (e) {
   } else if (name === 'files') {
     /* 每次都重新拉：安装/上传/删除后目录会变，缓存那份看不到新文件 */
     fload(fpath || fHashPath());
-  } else if (name === 'apps') {
-    aload();
+  } else if (name === 'install') {
+    /* 子 tab「应用管理」才需要拉列表，默认安装页不拉 */
   }
   /* 记录当前 tab，刷新后能回到原处。文件页的 hash 由 fload 里的 #f= 负责 */
   if (name !== 'files') {
@@ -1082,28 +1107,47 @@ function esc(s) {
     return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
   });
 }
-var appsAll = [];
-/* 公共系统包：默认隐藏，搜索时不隐藏 */
-var APP_COMMON = /^(android\.|com\.android\.|com\.qualcomm\.|com\.google\.|com\.googleapis\.|org\.apache\.|com\.facebook\.|com\.bt\.|com\.dsi\.|com\.svox\.)/;
+var appsAll = [], appCat = 'desktop', appSel = null;
+var APP_HIDE = /^(android$|android\.|com\.android\.|com\.qualcomm\.|com\.google\.|com\.googleapis\.|org\.apache\.|com\.facebook\.|com\.bt\.|com\.dsi\.|com\.svox\.|com\.zone\.service\.|com\.zone\.hmi\.res\.|com\.huawei\.|com\.abupdate\.|vendor\.qti\.)/;
+var APP_CATS = [
+  ['desktop', '已安装'],
+  ['zone',    'zone'],
+  ['system',  '系统'],
+  ['other',   '其他']
+];
 function aload() {
-  var box = document.getElementById('app-list');
   fetch('/apps', { cache: 'no-store' }).then(function (r) { return r.json(); })
-    .then(function (d) {
-      appsAll = d.apps || [];
-      arender();
-    }).catch(function (e) {
-      box.innerHTML = '<div class="empty">加载失败：' + e + '</div>';
+    .then(function (d) { appsAll = d.apps || []; arender(); })
+    .catch(function (e) {
+      document.getElementById('app-list').innerHTML = '<div class="empty">加载失败：' + e + '</div>';
     });
+}
+function acats() {
+  var box = document.getElementById('app-cats');
+  box.innerHTML = '';
+  APP_CATS.forEach(function (c) {
+    var b = document.createElement('button');
+    b.className = 'cat' + (appCat === c[0] ? ' on' : '');
+    b.textContent = c[1];
+    b.onclick = function () { appCat = c[0]; appSel = null; acats(); arender(); };
+    box.appendChild(b);
+  });
+}
+function aclass(a) {
+  var p = a.pkg;
+  if (/^com\.zone\./.test(p)) return 'zone';
+  if (/^(android$|android\.|com\.android\.|com\.qualcomm\.|com\.google\.|org\.apache\.|vendor\.qti\.)/.test(p)) return 'system';
+  return 'other';                        /* ov.* / 华为 / 喜马拉雅 / 腾讯 / 百度等 */
 }
 function arender() {
   var q = (document.getElementById('app-q').value || '').trim().toLowerCase();
   var box = document.getElementById('app-list');
-  var hide = document.getElementById('app-hide').checked;
   var rows = appsAll.filter(function (a) {
-    if (q) return a.label.toLowerCase().indexOf(q) >= 0 || a.pkg.toLowerCase().indexOf(q) >= 0;
-    return !(hide && a.system && APP_COMMON.test(a.pkg));
+    if (q) {
+      return a.label.toLowerCase().indexOf(q) >= 0 || a.pkg.toLowerCase().indexOf(q) >= 0;
+    }
+    return appCat === 'desktop' ? (a.installer === 'com.zone.hmi.appstore') : aclass(a) === appCat;
   });
-  /* 已上桌面的排前面；组内按应用名拼音序 */
   rows.sort(function (a, b) {
     var da = a.installer === 'com.zone.hmi.appstore' ? 0 : 1;
     var db = b.installer === 'com.zone.hmi.appstore' ? 0 : 1;
@@ -1112,48 +1156,103 @@ function arender() {
   });
   if (!rows.length) {
     box.innerHTML = '<div class="empty">没有匹配的应用</div>';
+    asel();
     return;
   }
-  var html = '';
+  box.innerHTML = '';
   rows.forEach(function (a) {
     var done = a.installer === 'com.zone.hmi.appstore';
-    var em = done ? '已显示到桌面' : (a.installer ? 'installer: ' + a.installer : '未关联桌面');
-    html += '<div class="row app-row' + (done ? ' done' : '') + '">'
-      + '<div class="k">' + esc(a.label) + '<em>' + esc(a.pkg) + ' · ' + esc(em) + '</em></div>'
-      + '<button class="app-b" data-pkg="' + esc(a.pkg) + '"' + (done ? ' disabled' : '') + '>'
-      + (done ? '已上桌面' : '显示到桌面') + '</button></div>';
+    var row = document.createElement('div');
+    row.className = 'row app-row' + (done ? ' done' : '') + (appSel === a.pkg ? ' on' : '');
+    row.innerHTML = '<div class="k">' + esc(a.label) + '<em>' + esc(a.pkg)
+      + (done ? ' · 已安装' : '') + '</em></div>';
+    row.onclick = function () {
+      appSel = (appSel === a.pkg) ? null : a.pkg;
+      arender();
+    };
+    box.appendChild(row);
   });
-  box.innerHTML = html;
+  asel();
 }
-function aset(pkg, btn) {
-  var st = document.getElementById('app-status');
-  btn.disabled = true;
-  st.textContent = '设置中…';
-  fetch('/run', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: 'installer=' + encodeURIComponent(pkg) })
-    .then(function (r) { return r.json(); })
-    .then(function (d) {
-      if (!d.ok) {
-        st.className = 'bad';
-        st.textContent = '设置失败：' + (d.reason || pkg);
-        btn.disabled = false;
-        return;
-      }
-      st.className = '';
-      st.textContent = '已将 ' + pkg + ' 显示到桌面';
-      aload();
-    }).catch(function (e) {
-      st.className = 'bad';
-      st.textContent = '失败：' + e;
-      btn.disabled = false;
-    });
+function asel() {
+  var bar = document.getElementById('app-sel');
+  if (!appSel) { bar.style.display = 'none'; return; }
+  var a = null;
+  for (var i = 0; i < appsAll.length; i++) if (appsAll[i].pkg === appSel) { a = appsAll[i]; break; }
+  if (!a) { appSel = null; bar.style.display = 'none'; return; }
+  bar.style.display = 'flex';
+  bar.innerHTML = '<span class="fnum">' + esc(a.label) + '</span>';
+  var open = document.createElement('button');
+  open.className = 'fdl';
+  open.textContent = '打开';
+  open.onclick = function () {
+    fetch('/run', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'open=' + encodeURIComponent(a.pkg) });
+    appSel = null;
+    arender();
+  };
+  bar.appendChild(open);
+  if (a.installer !== 'com.zone.hmi.appstore') {
+    var show = document.createElement('button');
+    show.className = 'fdl';
+    show.textContent = '显示到桌面';
+    show.onclick = function () {
+      fetch('/run', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'installer=' + encodeURIComponent(a.pkg) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { if (d.ok) { appSel = null; aload(); } });
+    };
+    bar.appendChild(show);
+  }
+  var cancel = document.createElement('button');
+  cancel.className = 'fcancel';
+  cancel.textContent = '取消';
+  cancel.onclick = function () { appSel = null; arender(); };
+  bar.appendChild(cancel);
 }
 document.getElementById('app-q').addEventListener('input', arender);
-document.getElementById('app-hide').addEventListener('change', arender);
-document.getElementById('app-list').addEventListener('click', function (e) {
-  var b = e.target.closest('.app-b');
-  if (b && !b.disabled) aset(b.getAttribute('data-pkg'), b);
-});
+acats();
+/* 应用管理页：安装应用 / 应用管理 两个子 tab，默认安装应用 */
+(function () {
+  var box = document.getElementById('m-cats');
+  var tabs = [['install', '安装应用'], ['apps', '应用管理']];
+  tabs.forEach(function (t) {
+    var b = document.createElement('button');
+    b.className = 'cat' + (t[0] === 'install' ? ' on' : '');
+    b.textContent = t[1];
+    b.onclick = function () {
+      [].forEach.call(box.children, function (c) { c.classList.remove('on'); });
+      b.classList.add('on');
+      var ps = document.querySelectorAll('#p-install .subpane');
+      for (var i = 0; i < ps.length; i++) {
+        var on = ps[i].id === 'm-' + t[0];
+        ps[i].classList.toggle('on', on);
+        if (on && t[0] === 'apps') aload();
+      }
+    };
+    box.appendChild(b);
+  });
+})();
+
+/* 桌面宠物：两张卡改为子 tab */
+(function () {
+  var box = document.getElementById('pet-cats');
+  var tabs = [['live2d', 'Live2D 模型'], ['png', '简单宠物图']];
+  tabs.forEach(function (t) {
+    var b = document.createElement('button');
+    b.className = 'cat' + (t[0] === 'live2d' ? ' on' : '');
+    b.textContent = t[1];
+    b.onclick = function () {
+      [].forEach.call(box.children, function (c) { c.classList.remove('on'); });
+      b.classList.add('on');
+      var ps = document.querySelectorAll('#p-pet .subpane');
+      for (var i = 0; i < ps.length; i++) {
+        ps[i].classList.toggle('on', ps[i].id === 'pet-' + t[0]);
+      }
+    };
+    box.appendChild(b);
+  });
+})();
 </script>
 </body>
 </html>
