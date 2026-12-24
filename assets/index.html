@@ -63,15 +63,24 @@
   .status.wait{color:#ff9500}
 
 
-  /* 子 tab 与内容卡合体：白底圆角顶，选中项蓝色下划线 */
-  #p-install>.cats,#p-pet>.cats{background:#fff;border-radius:14px;padding:6px 10px 0;
-    margin:0 0 10px;box-shadow:0 1px 2px rgba(0,0,0,.05);gap:4px}
-  #p-install>.cats .cat,#p-pet>.cats .cat{border:0;border-radius:0;background:transparent;
+  /* 子 tab 直接做进卡片顶部：一整块，选中项蓝色下划线贴分隔线 */
+  .tabcard{padding:0}
+  .tabcard>.cats{border-bottom:1px solid #e6e6eb;margin:0;padding:6px 10px 0;gap:4px}
+  .tabcard>.cats .cat{border:0;border-radius:0;background:transparent;
     padding:0 14px 10px;min-height:36px;color:#8e8e93;position:relative}
-  #p-install>.cats .cat.on,#p-pet>.cats .cat.on{background:transparent;color:#007aff;font-weight:600}
-  #p-install>.cats .cat.on:after,#p-pet>.cats .cat.on:after{content:'';position:absolute;
-    left:10px;right:10px;bottom:0;height:2px;background:#007aff;border-radius:2px}
-  #p-install .subpane>.card,#p-pet .subpane>.card{border-radius:14px}
+  .tabcard>.cats .cat.on{background:transparent;color:#007aff;font-weight:600}
+  .tabcard>.cats .cat.on:after{content:'';position:absolute;
+    left:10px;right:10px;bottom:-1px;height:2px;background:#007aff;border-radius:2px}
+  .tabcard>.subpane{padding:16px}
+  /* 安装应用子内容：顶部留呼吸（和 Live2D 一致），底部空状态不占位 */
+  #p-install .tabcard>.subpane#m-install{padding:16px 16px 14px}
+  #m-install .status:empty{display:none}
+  #m-install .btn{margin-top:16px}
+  /* 应用管理子内容：分类和列表统一 16px 左右内边距，贴 tab 头但留呼吸 */
+  #p-install .tabcard>.subpane{padding:0 16px 16px}
+  #p-install .tabcard>.subpane>.bar{padding:14px 0 0}
+  #p-install .tabcard>.subpane>.cats{padding:8px 0 4px;border-bottom:0}
+  #p-install .tabcard>.subpane>.list{padding:2px 0;box-shadow:none}
 
   /* ---- 桌面宠物 ---- */
   .subpane{display:none}
@@ -126,7 +135,10 @@
     padding:12px 18px calc(12px + env(safe-area-inset-bottom));
     background:#fff;border-top:1px solid #e6e6eb;
     box-shadow:0 -3px 16px rgba(0,0,0,.07)}
-  .fsel .fnum{flex:1 1 auto;font-size:14px;color:#1c1c1e}
+  /* 应用管理底部栏：文字单行省略，按钮固定不被顶开 */
+  #app-sel .fnum{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;font-size:14px;color:#1c1c1e}
+  #app-sel button{flex:0 0 auto;white-space:nowrap}
   .fsel button{min-height:38px;padding:0 18px;border:0;border-radius:10px;
     font:600 14px/1 inherit;font-family:inherit;cursor:pointer}
   .fsel .fcancel{background:#f0f0f4;color:#1c1c1e}
@@ -223,11 +235,10 @@
 
   <!-- ================= 应用管理 ================= -->
   <section class="pane" id="p-install">
-    <div class="cats" id="m-cats"></div>
-    <div class="subpane on" id="m-install">
-      <div class="card">
-        <h2>安装应用</h2>
-      <p class="desc">
+    <div class="card tabcard">
+      <div class="cats" id="m-cats"></div>
+      <div class="subpane on" id="m-install">
+        <p class="desc">
         上传后由车机以<b>应用商店模式</b>安装，保留桌面图标与既有权限。
       </p>
 
@@ -255,17 +266,16 @@
       <div class="progress" id="progress"><i id="bar"></i></div>
       <div class="status" id="status"></div>
       </div>
-    </div>
 
-    <div class="subpane" id="m-apps">
-      <!-- 应用列表 -->
-    <div class="bar">
-      <input type="search" id="app-q" placeholder="搜索应用名或包名…" autocomplete="off">
+      <div class="subpane" id="m-apps">
+        <div class="bar">
+          <input type="search" id="app-q" placeholder="搜索应用名或包名…" autocomplete="off">
+        </div>
+        <div class="cats" id="app-cats"></div>
+        <div class="list" id="app-list"><div class="empty">加载中…</div></div>
+      </div>
     </div>
-    <div class="cats" id="app-cats"></div>
-    <div class="list" id="app-list"><div class="empty">加载中…</div></div>
     <div class="fsel" id="app-sel"></div>
-    </div>
   </section>
 
   <!-- ================= 文件 ================= -->
@@ -306,11 +316,10 @@
 
   <!-- ================= 桌面宠物 ================= -->
   <section class="pane" id="p-pet">
-    <div class="cats" id="pet-cats"></div>
-    <div class="subpane on" id="pet-live2d">
-      <div class="card">
-        <h2>Live2D 模型</h2>
-      <p class="desc">
+    <div class="card tabcard">
+      <div class="cats" id="pet-cats"></div>
+      <div class="subpane on" id="pet-live2d">
+        <p class="desc">
         上传模型 <b>zip</b> 到 <b>/sdcard/Download/</b><br>
         需在<b>车机 APP 端 → 扩展 → 桌面宠物 → 模型</b>里选择后导入。
       </p>
@@ -322,13 +331,10 @@
       <div class="fileinfo" id="petzipinfo"></div>
       <button class="btn" id="petzipgo" disabled>上传到车机</button>
       <div class="status" id="petzipst"></div>
-    </div>
-    </div>
+      </div>
 
-    <div class="subpane" id="pet-png">
-      <div class="card">
-        <h2>简单宠物图</h2>
-      <p class="desc">
+      <div class="subpane" id="pet-png">
+        <p class="desc">
         上传到 <b>/sdcard/Download/ov.dash/pet.png</b><br>
         按短边见方自动缩放，建议使用 PNG 透明底色图片。
       </p>
@@ -340,7 +346,7 @@
       <div class="fileinfo" id="petpnginfo"></div>
       <button class="btn" id="petpnggo" disabled>上传到车机</button>
       <div class="status" id="petpngst"></div>
-    </div>
+      </div>
     </div>
   </section>
 
@@ -1204,11 +1210,7 @@ function asel() {
     };
     bar.appendChild(show);
   }
-  var cancel = document.createElement('button');
-  cancel.className = 'fcancel';
-  cancel.textContent = '取消';
-  cancel.onclick = function () { appSel = null; arender(); };
-  bar.appendChild(cancel);
+  /* 不显示取消：再点一次行或点其它行即可切换 */
 }
 document.getElementById('app-q').addEventListener('input', arender);
 acats();
