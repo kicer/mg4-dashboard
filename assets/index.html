@@ -165,6 +165,16 @@
   .empty{padding:26px 0;text-align:center;font-size:13px;color:#b8b8bd}
   .foot{padding:12px 4px 0;font-size:12px;color:#b8b8bd;text-align:center}
   .foot .bad{color:#ff3b30}
+  /* 应用管理：行内按钮，复用 .list/.row 的容器 */
+  .app-row{align-items:center}
+  .app-row .k em{color:#8e8e93;font-family:ui-monospace,Menlo,monospace;font-size:11px}
+  .app-row.done .k em{color:#34c759}
+  .app-b{flex:0 0 auto;border:0;border-radius:8px;padding:7px 12px;font:600 12px/1 inherit;
+    font-family:inherit;background:#007aff;color:#fff;cursor:pointer}
+  .app-row.done .app-b{background:#e6e6eb;color:#8e8e93;cursor:default}
+  .app-b:disabled{opacity:.5;cursor:default}
+  .app-opt{margin:-4px 4px 10px;align-items:center}
+  .app-opt input{width:20px;height:20px;margin:0}
 </style>
 </head>
 <body>
@@ -187,6 +197,7 @@
     <button class="tab" data-p="install">安装应用</button>
     <button class="tab" data-p="pet">桌面宠物</button>
     <button class="tab" data-p="files">文件浏览</button>
+    <button class="tab" data-p="apps">应用管理</button>
     <button class="tab" data-p="data">实时数据</button>
   </nav>
 
@@ -247,6 +258,19 @@
         <button data-act="cancel" class="c">取消</button>
       </div>
     </div>
+  </section>
+
+  <!-- ================= 应用管理 ================= -->
+  <section class="pane" id="p-apps">
+    <div class="bar">
+      <input type="search" id="app-q" placeholder="搜索应用名或包名…" autocomplete="off">
+    </div>
+    <label class="opt app-opt">
+      <input type="checkbox" id="app-hide" checked>
+      <span>隐藏公共系统应用<em>排除 Android / 高通 / Google 等，搜索时始终显示全部</em></span>
+    </label>
+    <div class="list" id="app-list"><div class="empty">加载中…</div></div>
+    <div class="foot" id="app-status"></div>
   </section>
 
   <!-- ================= 数据 ================= -->
@@ -349,6 +373,8 @@ document.getElementById('tabs').addEventListener('click', function (e) {
   } else if (name === 'files') {
     /* 每次都重新拉：安装/上传/删除后目录会变，缓存那份看不到新文件 */
     fload(fpath || fHashPath());
+  } else if (name === 'apps') {
+    aload();
   }
   /* 记录当前 tab，刷新后能回到原处。文件页的 hash 由 fload 里的 #f= 负责 */
   if (name !== 'files') {
@@ -1049,6 +1075,85 @@ document.documentElement.removeAttribute('data-tab');
     xhr.send(chosen);
   });
 })();
+
+/* ---------------- 应用管理 ---------------- */
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+  });
+}
+var appsAll = [];
+/* 公共系统包：默认隐藏，搜索时不隐藏 */
+var APP_COMMON = /^(android\.|com\.android\.|com\.qualcomm\.|com\.google\.|com\.googleapis\.|org\.apache\.|com\.facebook\.|com\.bt\.|com\.dsi\.|com\.svox\.)/;
+function aload() {
+  var box = document.getElementById('app-list');
+  fetch('/apps', { cache: 'no-store' }).then(function (r) { return r.json(); })
+    .then(function (d) {
+      appsAll = d.apps || [];
+      arender();
+    }).catch(function (e) {
+      box.innerHTML = '<div class="empty">加载失败：' + e + '</div>';
+    });
+}
+function arender() {
+  var q = (document.getElementById('app-q').value || '').trim().toLowerCase();
+  var box = document.getElementById('app-list');
+  var hide = document.getElementById('app-hide').checked;
+  var rows = appsAll.filter(function (a) {
+    if (q) return a.label.toLowerCase().indexOf(q) >= 0 || a.pkg.toLowerCase().indexOf(q) >= 0;
+    return !(hide && a.system && APP_COMMON.test(a.pkg));
+  });
+  /* 已上桌面的排前面；组内按应用名拼音序 */
+  rows.sort(function (a, b) {
+    var da = a.installer === 'com.zone.hmi.appstore' ? 0 : 1;
+    var db = b.installer === 'com.zone.hmi.appstore' ? 0 : 1;
+    if (da !== db) return da - db;
+    return (a.label || a.pkg).localeCompare(b.label || b.pkg, 'zh-CN');
+  });
+  if (!rows.length) {
+    box.innerHTML = '<div class="empty">没有匹配的应用</div>';
+    return;
+  }
+  var html = '';
+  rows.forEach(function (a) {
+    var done = a.installer === 'com.zone.hmi.appstore';
+    var em = done ? '已显示到桌面' : (a.installer ? 'installer: ' + a.installer : '未关联桌面');
+    html += '<div class="row app-row' + (done ? ' done' : '') + '">'
+      + '<div class="k">' + esc(a.label) + '<em>' + esc(a.pkg) + ' · ' + esc(em) + '</em></div>'
+      + '<button class="app-b" data-pkg="' + esc(a.pkg) + '"' + (done ? ' disabled' : '') + '>'
+      + (done ? '已上桌面' : '显示到桌面') + '</button></div>';
+  });
+  box.innerHTML = html;
+}
+function aset(pkg, btn) {
+  var st = document.getElementById('app-status');
+  btn.disabled = true;
+  st.textContent = '设置中…';
+  fetch('/run', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'installer=' + encodeURIComponent(pkg) })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d.ok) {
+        st.className = 'bad';
+        st.textContent = '设置失败：' + (d.reason || pkg);
+        btn.disabled = false;
+        return;
+      }
+      st.className = '';
+      st.textContent = '已将 ' + pkg + ' 显示到桌面';
+      aload();
+    }).catch(function (e) {
+      st.className = 'bad';
+      st.textContent = '失败：' + e;
+      btn.disabled = false;
+    });
+}
+document.getElementById('app-q').addEventListener('input', arender);
+document.getElementById('app-hide').addEventListener('change', arender);
+document.getElementById('app-list').addEventListener('click', function (e) {
+  var b = e.target.closest('.app-b');
+  if (b && !b.disabled) aset(b.getAttribute('data-pkg'), b);
+});
 </script>
 </body>
 </html>

@@ -2,8 +2,12 @@ package ov.dash;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.util.Log;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -192,6 +196,8 @@ final class HttpFeed {
         } else if ("/keys.txt".equals(path)) {
             /* 字段分类表，手机端控制台按它分组显示；直接读 assets 里的同一份 */
             sendAsset(s, "keys.txt", "text/plain; charset=utf-8");
+        } else if ("/apps".equals(path)) {
+            send(s, 200, "application/json; charset=utf-8", appsJson());
         } else if ("/json".equals(path)) {
             String body = pick(src.json(), query);
             send(s, 200, "application/json; charset=utf-8", body == null ? "{}" : body);
@@ -1208,8 +1214,58 @@ final class HttpFeed {
         return new HttpFeed(0, null, ctx, null).dispatchRun(form == null ? "" : form, quiet);
     }
 
+    /** 已安装应用列表：包名 + 中文名 + 当前 installer，供控制台「应用管理」用 */
+    private String appsJson() {
+        PackageManager pm = ctx.getPackageManager();
+        java.util.List<PackageInfo> list = pm.getInstalledPackages(0);
+        JSONArray arr = new JSONArray();
+        for (PackageInfo p : list) {
+            try {
+                JSONObject o = new JSONObject();
+                String label = p.applicationInfo == null ? p.packageName
+                        : String.valueOf(p.applicationInfo.loadLabel(pm));
+                String installer = pm.getInstallerPackageName(p.packageName);
+                o.put("pkg", p.packageName);
+                o.put("label", label);
+                o.put("installer", installer == null ? "" : installer);
+                o.put("system", (p.applicationInfo != null
+                        && (p.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0));
+                arr.put(o);
+            } catch (Throwable ignore) {
+                // 个别包读不到 label 就跳过
+            }
+        }
+        JSONObject out = new JSONObject();
+        try {
+            out.put("ok", true);
+            out.put("apps", arr);
+        } catch (Throwable ignore) {
+        }
+        return out.toString();
+    }
+
+    /** 固定语义命令：给指定包设置 installer 让它显示到桌面，包名严格白名单 */
+    private String installerCmd(String pkg) {
+        if (pkg == null || !pkg.matches("[A-Za-z0-9_.]+")) {
+            return "{\"ok\":false,\"reason\":\"bad package\"}";
+        }
+        String a = "pm set-installer " + pkg + " com.zone.hmi.appstore";
+        try {
+            String r = AdbShell.exec(ctx, a, 6000);
+            Log.e(TAG, "installer " + pkg + ": " + (r == null ? "" : r.trim()));
+            return "{\"ok\":true,\"pkg\":\"" + pkg + "\"}";
+        } catch (Throwable t) {
+            Log.e(TAG, "installer fail: " + t);
+            return "{\"ok\":false,\"reason\":\"" + String.valueOf(t).replace('"', ' ') + "\"}";
+        }
+    }
+
     /** /run 统一分发：carcmd 优先，失败回退 act/aidl。返回统一 JSON。quiet=true 不播点击音。 */
     private String dispatchRun(String form, boolean quiet) {
+        String installer = param(form, "installer");
+        if (installer != null && !installer.isEmpty()) {
+            return installerCmd(installer);
+        }
         String bc = param(form, "broadcast");
         if (bc != null && !bc.isEmpty()) {
             return broadcastCmd(bc, param(form, "args"));
