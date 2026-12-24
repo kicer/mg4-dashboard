@@ -1260,8 +1260,12 @@ final class HttpFeed {
         }
     }
 
-    /** 非智驾领航：拉起副屏 pilotview/ClusterSR（固定命令，不开放任意 shell） */
+    /** 非智驾领航：受 pilotEnabled 总开关约束，拉起副屏 pilotview/ClusterSR */
     private String pilotCmd() {
+        Config c = DashService.config();
+        if (c == null || !c.pilotEnabled) {
+            return "{\"ok\":false,\"reason\":\"pilot disabled\"}";
+        }
         String a = "am start --display 1 -n com.zone.hmi.pilotview/.ClusterSR";
         try {
             String r = AdbShell.exec(ctx, a, 12000);

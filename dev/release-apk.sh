@@ -5,7 +5,7 @@ set -e
 
 VER="$1"
 [ -z "$VER" ] && { echo "用法: $0 <版本号，如 2.3.3>"; exit 1; }
-CODE=$(echo "$VER" | awk -F. '{printf "%d%02d%02d", $1, $2, $3}')
+CODE=$(echo "$VER" | awk -F. '{printf "%d%d%02d", $1, $2, $3}')
 [ "$CODE" -gt 0 ] 2>/dev/null || { echo "版本号格式不对: $VER"; exit 1; }
 
 cd "$(dirname "$0")/.."

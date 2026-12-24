@@ -49,7 +49,7 @@ final class Config {
     int gearP = 2;
     int gearD = 5;
     /** 换挡语音：档位变化时由页面播报的文本，空串 = 不播。 */
-    boolean gearVoiceOn = false;
+    boolean gearVoiceOn = true;
     /** D 档自动环视：挂入 D 档时发 360 广播 */
     boolean gearDAvm = false;
     String gearVoiceP = "已锁ding";
@@ -98,9 +98,9 @@ final class Config {
 
     static Config defaults() {
         Config c = new Config();
-        // 左右★键默认独占（由本应用响应），其余保持 forward
+        // 左★键默认独占，其余保持 forward
         for (int code : new int[]{507, 523, 508, 510, 512, 513, 514}) {
-            c.steerKeys.put(String.valueOf(code), (code == 507 || code == 523) ? "consume" : "forward");
+            c.steerKeys.put(String.valueOf(code), code == 507 ? "consume" : "forward");
         }
         // 双屏默认都开：主屏只在桌面显示，副屏常显
         Screen main = screen(0, "ui-main.html", true);
