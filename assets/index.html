@@ -408,6 +408,7 @@ document.getElementById('tabs').addEventListener('click', function (e) {
     /* 子 tab「应用管理」才需要拉列表，默认安装页不拉 */
   }
   /* 记录当前 tab，刷新后能回到原处。文件页的 hash 由 fload 里的 #f= 负责 */
+  if (typeof asel === 'function') asel();
   if (name !== 'files') {
     try {
       history.replaceState(null, '', location.pathname + location.search + '#p=' + name);
@@ -1182,7 +1183,10 @@ function arender() {
 }
 function asel() {
   var bar = document.getElementById('app-sel');
-  if (!appSel) { bar.style.display = 'none'; return; }
+  /* 只在「应用管理」子 tab 显示；切到别的 tab 就收起，但不清 appSel，回来还在 */
+  var visible = document.getElementById('p-install').classList.contains('on')
+      && document.getElementById('m-apps').classList.contains('on');
+  if (!visible || !appSel) { bar.style.display = 'none'; return; }
   var a = null;
   for (var i = 0; i < appsAll.length; i++) if (appsAll[i].pkg === appSel) { a = appsAll[i]; break; }
   if (!a) { appSel = null; bar.style.display = 'none'; return; }
@@ -1231,6 +1235,7 @@ acats();
         ps[i].classList.toggle('on', on);
         if (on && t[0] === 'apps') aload();
       }
+      asel();
     };
     box.appendChild(b);
   });
