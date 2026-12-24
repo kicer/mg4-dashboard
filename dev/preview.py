@@ -411,19 +411,45 @@ DASH_MOCK = """
     uiconfigAll: function () {
       return JSON.stringify({ ok: true, pages: [
         { page: 'main', title: '主屏配置', cards: [
-          { title: '外观', items: [
-            { key: 'cardOpacity', label: '卡片透明度', type: 'range', min: 20, max: 100, step: 1, default: 82, unit: '%' }
+          { title: '基础设置', items: [
+            { key: 'cardOpacity', label: '卡片透明度', type: 'range', min: 20, max: 100, step: 1, default: 82, unit: '%' },
+            { key: 'showSetLight', label: '车灯模式', type: 'switch', default: true },
+            { key: 'showSetWiper', label: '雨刮间歇档位', type: 'switch', default: true },
+            { key: 'showSetWin', label: '车窗控制', type: 'switch', default: true },
+            { key: 'quickSwitches', label: '快捷操作', type: 'multi',
+              options: [['winlock','锁车关窗'],['wheelheat','方向盘热'],['wirelesscharging','无线充电'],
+                        ['driverheat','主驾加热'],['sentinel','哨兵模式'],['passengerheat','副驾加热'],
+                        ['ventdriver','主驾通风'],['ventpassenger','副驾通风'],
+                        ['massdriver','主驾按摩'],['masspassenger','副驾按摩'],
+                        ['drive','单踏板'],['rearfog','后雾灯'],
+                        ['scene1','小憩模式'],['scene11','洗车模式'],['scene17','离车保电']],
+              default: ['winlock','wheelheat','wirelesscharging','driverheat','sentinel','passengerheat'],
+              note: '选中要显示的项目，并按勾选先后排序，注意不要超过窗口高度！' }
           ] },
-          { title: '显示', items: [
-            { key: 'showClock', label: '显示时钟', type: 'switch', default: true },
-            { key: 'fmt', label: '时间格式', type: 'select', options: [['24','24 小时'],['12','12 小时']], default: '24' },
-            { key: 'title', label: '标题文字', type: 'text', default: 'Hello' },
-            { key: 'size', label: '字号', type: 'number', min: 10, max: 60, default: 20, unit: 'px' }
-          ] },
-          { title: '自定义按键', items: [
-            { key: 'wiperSteerKey', label: '切换雨刮间歇', type: 'select', options: [['off','禁用'],['left','左键'],['right','右键']], default: 'left' }
+          { title: '按键配置', items: [
+            { key: 'leftShort', label: '左★短按', type: 'select',
+              options: [['off','禁用'],['wiper','切换雨刮间歇'],['pilot','非智驾领航']], default: 'wiper' },
+            { key: 'rightShort', label: '右★短按', type: 'select',
+              options: [['off','禁用'],['wiper','切换雨刮间歇'],['pilot','非智驾领航']], default: 'off' },
+            { key: 'leftStarLongAudio', label: '左★长按播放', type: 'file',
+              default: '/sdcard/Download/ov.dash/dididi.ogg',
+              accept: ['.wav','.mp3','.aac','.m4a','.flac','.ogg'],
+              note: '长按左★键抬起时用车外喇叭播放（选 U 盘/Download 音频）' },
+            { key: 'rightStarLongAudio', label: '右★长按播放', type: 'file', default: '',
+              accept: ['.wav','.mp3','.aac','.m4a','.flac','.ogg'],
+              note: '长按右★键抬起时用车外喇叭播放' },
+            { key: 'centerKeyMode', label: '右侧摇杆中键', type: 'select',
+              options: [['music','仅音乐'],['climate','长按空调']], default: 'climate',
+              note: '长按进入空调控制模式（上下温度、左右风量、中间循环）' },
+            { key: 'climateTimeout', label: '空调模式超时', type: 'select',
+              options: [['5','5 秒'],['10','10 秒'],['15','15 秒'],['30','30 秒'],['60','60 秒']],
+              default: '15', note: '无操作多少秒后自动退回音乐模式' }
           ] }
-        ], values: { cardOpacity: 82, showClock: true, fmt: '24', title: 'Hello', size: 20, wiperSteerKey: 'left' }, ts: 1 },
+        ], values: { cardOpacity: 82, showSetLight: true, showSetWiper: true, showSetWin: true,
+          quickSwitches: ['winlock','wheelheat','wirelesscharging','driverheat','sentinel','passengerheat'],
+          leftShort: 'wiper', rightShort: 'off',
+          leftStarLongAudio: '/sdcard/Download/ov.dash/dididi.ogg', rightStarLongAudio: '',
+          centerKeyMode: 'climate', climateTimeout: '15' }, ts: 1 },
         { page: 'cluster', title: '仪表盘配置', cards: [{ title: '外观', items: [
           { key: 'showAmp', label: '电流指示条', type: 'switch', default: true },
           { key: 'showTire', label: '胎压显示', type: 'switch', default: true },

@@ -1260,6 +1260,19 @@ final class HttpFeed {
         }
     }
 
+    /** 非智驾领航：拉起副屏 pilotview/ClusterSR（固定命令，不开放任意 shell） */
+    private String pilotCmd() {
+        String a = "am start --display 1 -n com.zone.hmi.pilotview/.ClusterSR";
+        try {
+            String r = AdbShell.exec(ctx, a, 12000);
+            Log.e(TAG, "pilot: " + (r == null ? "" : r.trim()));
+            return "{\"ok\":true,\"via\":\"pilot\"}";
+        } catch (Throwable t) {
+            Log.e(TAG, "pilot fail: " + t);
+            return "{\"ok\":false,\"reason\":\"pilot fail\"}";
+        }
+    }
+
     /** /run 统一分发：carcmd 优先，失败回退 act/aidl。返回统一 JSON。quiet=true 不播点击音。 */
     private String dispatchRun(String form, boolean quiet) {
         String installer = param(form, "installer");
@@ -1269,6 +1282,10 @@ final class HttpFeed {
         String bc = param(form, "broadcast");
         if (bc != null && !bc.isEmpty()) {
             return broadcastCmd(bc, param(form, "args"));
+        }
+        /* 非智驾领航：固定命令模板，起副屏 ClusterSR，不开放任意 shell */
+        if (param(form, "pilot") != null) {
+            return pilotCmd();
         }
         String cmd = param(form, "cmd");
         // ① 有 cmd 先试 carcmd

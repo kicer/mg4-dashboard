@@ -98,9 +98,9 @@ final class Config {
 
     static Config defaults() {
         Config c = new Config();
-        // 方向盘键默认全 forward：保持原来「只旁观提示」的行为，不消费不静默
-        for (int code : new int[]{507, 523, 508, 510, 512, 513, 514, 515}) {
-            c.steerKeys.put(String.valueOf(code), "forward");
+        // 左右★键默认独占（由本应用响应），其余保持 forward
+        for (int code : new int[]{507, 523, 508, 510, 512, 513, 514}) {
+            c.steerKeys.put(String.valueOf(code), (code == 507 || code == 523) ? "consume" : "forward");
         }
         // 双屏默认都开：主屏只在桌面显示，副屏常显
         Screen main = screen(0, "ui-main.html", true);
