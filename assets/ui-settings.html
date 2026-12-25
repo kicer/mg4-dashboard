@@ -2642,11 +2642,21 @@ var MORE_APPS = [
       if (!window.dash || !dash.moreAppInstall) { toast('预览环境不支持', true); return; }
       dl.disabled = true;
       if (st) st.textContent = '正在获取下载地址…';
-      moreAppUrl(a).then(function (url) {
-        if (!url) throw new Error('没有下载地址');
+      moreAppUrl(a).then(function (info) {
+        if (!info || !info.url) throw new Error('没有下载地址');
+        /* API 模式先按 tag 版本比对：本地不落后就不下载；写死 url 不预比对 */
+        if (info.version && window.dash && dash.moreAppStatus) {
+          var cur = '';
+          try { cur = JSON.parse(dash.moreAppStatus(a.pkg)).version || ''; } catch (e) {}
+          if (cur && verCmp(info.version, cur) <= 0) {
+            toast(a.name + ' 已是最新 v' + cur, false);
+            refreshMoreApps();
+            return;
+          }
+        }
         toast('开始下载 ' + a.name + '…');
         if (st) st.textContent = '下载中…';
-        dash.moreAppInstall(a.pkg, url, a.name);
+        dash.moreAppInstall(a.pkg, info.url, a.name);
       }).catch(function (e) {
         toast('获取地址失败：' + (e && e.message ? e.message : e), true);
         if (st) st.textContent = '获取失败';
@@ -2657,9 +2667,26 @@ var MORE_APPS = [
 })();
 
 /* 走本地 8090 桥（/moreapp/url），避免 file:// WebView 直连外网的 CORS/网络限制 */
+/* 版本号比较：a > b 返回 1，相等 0，小于 -1。非法/空按 0 处理（不拦截下载）。 */
+function verCmp(a, b) {
+  a = String(a || '').replace(/^v/i, '').trim();
+  b = String(b || '').replace(/^v/i, '').trim();
+  if (!a || !b) return 1;
+  var x = a.split(/[.\-_]/), y = b.split(/[.\-_]/), n = Math.max(x.length, y.length);
+  for (var i = 0; i < n; i++) {
+    var p = parseInt(x[i] || '0', 10), q = parseInt(y[i] || '0', 10);
+    if (!isFinite(p)) p = 0;
+    if (!isFinite(q)) q = 0;
+    if (p > q) return 1;
+    if (p < q) return -1;
+  }
+  return 0;
+}
+
+/* 返回 {url, version}；写死 url 时 version 为空，沿用「下载后按 versionCode 比对」的原流程 */
 function moreAppUrl(a) {
-  if (a.url) return Promise.resolve(a.url);
-  if (!a.api) return Promise.resolve('');
+  if (a.url) return Promise.resolve({url: a.url, version: ''});
+  if (!a.api) return Promise.resolve({url: '', version: ''});
   var q = '/moreapp/url?api=' + encodeURIComponent(a.api)
       + '&asset=' + encodeURIComponent(a.asset || '');
   /* file:// 页面 fetch 相对路径会解析成 file:///moreapp/url，必须给绝对本机地址 */
@@ -2667,7 +2694,7 @@ function moreAppUrl(a) {
     return r.json();
   }).then(function (o) {
     if (!o || !o.ok) throw new Error((o && o.reason) || '无法获取下载地址');
-    return o.url;
+    return {url: o.url, version: o.version || ''};
   }).catch(function (e) {
     throw new Error('地址请求：' + (e && e.message ? e.message : e));
   });

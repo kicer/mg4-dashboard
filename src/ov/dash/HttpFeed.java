@@ -1150,7 +1150,10 @@ final class HttpFeed {
                     if (asset != null && asset.equals(a.optString("name"))) {
                         String u = a.optString("browser_download_url", "");
                         if (u.length() > 0) {
-                            return new JSONObject().put("ok", true).put("url", u).toString();
+                            String tag = rel.optString("tag_name", "");
+                            String ver = tag.startsWith("v") ? tag.substring(1) : tag;
+                            return new JSONObject().put("ok", true)
+                                    .put("url", u).put("version", ver).toString();
                         }
                     }
                 }
