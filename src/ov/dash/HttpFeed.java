@@ -1140,11 +1140,10 @@ final class HttpFeed {
             int n;
             while ((n = in.read(b)) > 0) sb.append(new String(b, 0, n, "UTF-8"));
             in.close();
-            JSONArray arr = new JSONArray(sb.toString());
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject rel = arr.getJSONObject(i);
-                JSONArray assets = rel.optJSONArray("assets");
-                if (assets == null) continue;
+            /* 和 Updater.latestAssetUrl 一致：只看 /releases/latest，找不到由前端用 url 兜底 */
+            JSONObject rel = new JSONObject(sb.toString());
+            JSONArray assets = rel.optJSONArray("assets");
+            if (assets != null) {
                 for (int j = 0; j < assets.length(); j++) {
                     JSONObject a = assets.getJSONObject(j);
                     if (asset != null && asset.equals(a.optString("name"))) {

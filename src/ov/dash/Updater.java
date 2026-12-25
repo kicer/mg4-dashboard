@@ -38,8 +38,8 @@ final class Updater {
     static final String URL_BASE =
             "https://git.foresh.com/kicer/mg4-dashboard/releases/download/v2.x.x/";
     /** 发版按新 tag 打包；检查更新先查 API 最新 release 的 ovdash.apk，失败/缺附件回退 URL_BASE。 */
-    static final String URL_RELEASES_API =
-            "https://git.foresh.com/api/v1/repos/kicer/mg4-dashboard/releases";
+    static final String URL_RELEASES_LATEST =
+            "https://git.foresh.com/api/v1/repos/kicer/mg4-dashboard/releases/latest";
     static final String URL_OVDASH = URL_BASE + "ovdash.apk";
     static final String URL_CARCMD = URL_BASE + "carcmd.apk";
     static final String PKG_CARCMD = "ov.carcmd";
@@ -128,7 +128,9 @@ final class Updater {
                     return;
                 }
                 File out = new File(ctx.getCacheDir(), "carcmd.apk");
-                String err = download(withIds(ctx, URL_CARCMD), out, cb, "下载车机控制");
+                String url = latestAssetUrl("carcmd.apk", URL_CARCMD);
+                Log.e(TAG, "carcmd url=" + url);
+                String err = download(withIds(ctx, url), out, cb, "下载车机控制");
                 if (err != null) { say(cb, "下载失败：" + err, true); return; }
                 PackageInfo apk = ctx.getPackageManager()
                         .getPackageArchiveInfo(out.getAbsolutePath(), 0);
@@ -295,7 +297,9 @@ final class Updater {
                     return;
                 }
                 File out = new File(ctx.getCacheDir(), "live2d.zip");
-                String err = download(URL_LIVE2D, out, cb, "下载 Live2D 支持包");
+                String url = latestAssetUrl("live2d.zip", URL_LIVE2D);
+                Log.e(TAG, "live2d url=" + url);
+                String err = download(withIds(ctx, url), out, cb, "下载 Live2D 支持包");
                 if (err != null) {
                     say(cb, "下载失败：" + err, true);
                     return;
@@ -463,13 +467,14 @@ final class Updater {
     }
 
     /**
-     * 查 releases API 取最新 release 中指定附件的下载地址。
-     * 任何失败（网络/解析/没有该附件）都回退到 fallback，保证老版本 v2.x.x 兜底可用。
+     * 统一取址：API 优先（/releases/latest 按附件名找），找不到或失败回退 fallback url。
+     * 三个下载点（ovdash / carcmd / live2d）都走这里；发新版若带上对应附件即自动生效，
+     * 不带则自动回退 v2.x.x 的固定地址。
      */
     static String latestAssetUrl(String assetName, String fallback) {
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL(URL_RELEASES_API).openConnection();
+            c = (HttpURLConnection) new URL(URL_RELEASES_LATEST).openConnection();
             c.setConnectTimeout(5000);
             c.setReadTimeout(8000);
             if (c.getResponseCode() != 200) {
@@ -481,11 +486,9 @@ final class Updater {
             int n;
             while ((n = in.read(b)) > 0) sb.append(new String(b, 0, n, "UTF-8"));
             in.close();
-            JSONArray arr = new JSONArray(sb.toString());
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject rel = arr.getJSONObject(i);
-                JSONArray assets = rel.optJSONArray("assets");
-                if (assets == null) continue;
+            JSONObject rel = new JSONObject(sb.toString());
+            JSONArray assets = rel.optJSONArray("assets");
+            if (assets != null) {
                 for (int j = 0; j < assets.length(); j++) {
                     JSONObject a = assets.getJSONObject(j);
                     if (assetName.equals(a.optString("name"))) {

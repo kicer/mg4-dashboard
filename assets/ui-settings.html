@@ -2696,6 +2696,8 @@ function moreAppUrl(a) {
     if (!o || !o.ok) throw new Error((o && o.reason) || '无法获取下载地址');
     return {url: o.url, version: o.version || ''};
   }).catch(function (e) {
+    /* API 取不到时，若清单写了 url 就用它兜底 */
+    if (a.url) return {url: a.url, version: ''};
     throw new Error('地址请求：' + (e && e.message ? e.message : e));
   });
 }
