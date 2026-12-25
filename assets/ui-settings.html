@@ -736,30 +736,7 @@
           <div class="hint">安装后走命令注入，否则回退至无障碍模式</div>
         </div>
 
-        <div class="box" style="grid-column:1/-1" id="more-app-0">
-          <div class="box-h"><div class="box-t">侧视转向检测<span class="tag">mg4-camera</span></div></div>
-          <div class="row">
-            <div class="k">状态</div>
-            <div class="v ver-v"><span class="more-st" id="more-st-0">检测中…</span>
-              <button class="icon-btn" id="more-rf-0" title="刷新">
-                <svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V9H15"/></svg>
-              </button>
-            </div>
-          </div>
-          <div class="row">
-            <div class="k">详情</div>
-            <div class="v more-desc" id="more-desc-0">打转向灯时检测对应侧后方车辆/行人，有目标时滴滴提醒。未打灯不推理，不占 CPU。</div>
-          </div>
-          <div class="row">
-            <div class="k">操作</div>
-            <div class="v ver-v">
-              <button class="upd solo" id="more-dl-0">
-                <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/></svg>
-                下载更新
-              </button>
-            </div>
-          </div>
-        </div>
+        <div id="more-apps" style="grid-column:1/-1"></div>
       </div>
     </div>
 
@@ -2619,8 +2596,60 @@ var MORE_APPS = [
     api: 'https://git.foresh.com/api/v1/repos/kicer/mg4-camera/releases',
     url: '',                    /* 写死地址示例：https://git.foresh.com/.../camprobe.apk */
     asset: 'camprobe.apk'
+  },
+  {
+    id: 'mg4-agent-device',
+    name: '车机执行端',
+    pkg: 'ov.agent',
+    desc: 'MG4 车机 agent 执行端。主动出站连 wss://agent.ai.foresh.com/dev/ws，\n收到 exec 时借本机 adbd 以 shell 身份执行命令；首次接入需服务端审批。',
+    api: 'https://git.foresh.com/api/v1/repos/kicer/mg4-agent-device/releases',
+    url: '',
+    asset: 'agent.apk'
   }
 ];
+
+/* 按 MORE_APPS 渲染卡片（名称/详情/状态/下载更新） */
+(function renderMoreAppCards() {
+  var host = document.getElementById('more-apps');
+  if (!host) return;
+  MORE_APPS.forEach(function (a, i) {
+    var box = document.createElement('div');
+    box.className = 'box';
+    box.style.marginBottom = '20px';
+    box.innerHTML =
+      '<div class="box-h"><div class="box-t">' + a.name + '<span class="tag">' + a.id + '</span></div></div>' +
+      '<div class="row"><div class="k">状态</div><div class="v ver-v">' +
+        '<span class="more-st" id="more-st-' + i + '">检测中…</span>' +
+        '<button class="icon-btn" id="more-rf-' + i + '" title="刷新">' +
+        '<svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V9H15"/></svg>' +
+        '</button></div></div>' +
+      '<div class="row"><div class="k">详情</div><div class="v more-desc" id="more-desc-' + i + '"></div></div>' +
+      '<div class="row"><div class="k">操作</div><div class="v ver-v">' +
+        '<button class="upd solo" id="more-dl-' + i + '">' +
+        '<svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/></svg>' +
+        '下载更新</button></div></div>';
+    host.appendChild(box);
+    document.getElementById('more-desc-' + i).textContent = a.desc;
+    document.getElementById('more-rf-' + i).onclick = refreshMoreApps;
+
+    var dl = document.getElementById('more-dl-' + i);
+    var st = document.getElementById('more-st-' + i);
+    dl.onclick = function () {
+      if (!window.dash || !dash.moreAppInstall) { toast('预览环境不支持', true); return; }
+      dl.disabled = true;
+      if (st) st.textContent = '正在获取下载地址…';
+      moreAppUrl(a).then(function (url) {
+        if (!url) throw new Error('没有下载地址');
+        toast('开始下载 ' + a.name + '…');
+        if (st) st.textContent = '下载中…';
+        dash.moreAppInstall(a.pkg, url, a.name);
+      }).catch(function (e) {
+        toast('获取地址失败：' + e.message, true);
+        refreshMoreApps();
+      }).then(function () { dl.disabled = false; });
+    };
+  });
+})();
 
 /* 走本地 8090 桥（/moreapp/url），避免 file:// WebView 直连外网的 CORS/网络限制 */
 function moreAppUrl(a) {
@@ -2647,29 +2676,6 @@ function refreshMoreApps() {
     } catch (e) { st.textContent = '检测失败'; st.style.color = 'var(--warn)'; }
   });
 }
-
-MORE_APPS.forEach(function (a, i) {
-  var rf = document.getElementById('more-rf-' + i);
-  var dl = document.getElementById('more-dl-' + i);
-  var st = document.getElementById('more-st-' + i);
-  var ds = document.getElementById('more-desc-' + i);
-  if (ds) ds.textContent = a.desc;
-  if (rf) rf.onclick = refreshMoreApps;
-  if (dl) dl.onclick = function () {
-    if (!window.dash || !dash.moreAppInstall) { toast('预览环境不支持', true); return; }
-    dl.disabled = true;
-    if (st) st.textContent = '正在获取下载地址…';
-    moreAppUrl(a).then(function (url) {
-      if (!url) throw new Error('没有下载地址');
-      toast('开始下载 ' + a.name + '…');
-      if (st) st.textContent = '下载中…';
-      dash.moreAppInstall(a.pkg, url, a.name);
-    }).catch(function (e) {
-      toast('获取地址失败：' + e.message, true);
-      refreshMoreApps();
-    }).then(function () { dl.disabled = false; });
-  };
-});
 
 load();
 </script>
