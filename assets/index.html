@@ -1202,7 +1202,8 @@ function asel() {
     arender();
   };
   bar.appendChild(open);
-  if (a.installer !== 'com.zone.hmi.appstore') {
+  /* 「显示到桌面」只对 com.zone.hmi.pilotview 且尚未设置 installer 时有效 */
+  if (a.pkg === 'com.zone.hmi.pilotview' && a.installer !== 'com.zone.hmi.appstore') {
     var show = document.createElement('button');
     show.className = 'fdl';
     show.textContent = '显示到桌面';

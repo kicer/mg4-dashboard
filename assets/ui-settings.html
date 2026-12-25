@@ -687,6 +687,14 @@
 
     <!-- ============ 扩展 ============ -->
     <div class="pane" id="pane-ext">
+      <div class="subtabs">
+        <div class="subtab on" data-sub="ext-base">基础</div>
+        <div class="subtab" data-sub="ext-theme">主题</div>
+        <div class="subtab" data-sub="ext-other">其他</div>
+      </div>
+
+      <!-- 基础：桌面宠物 + 车机控制 -->
+      <div class="subpane on" id="sub-ext-base">
       <div class="grid2">
         <div class="box" style="grid-column:1/-1">
           <div class="box-h"><div class="box-t">桌面宠物<span class="tag">live2d</span></div></div>
@@ -743,11 +751,24 @@
           </div>
           <div class="hint">安装后走命令注入，否则回退至无障碍模式</div>
         </div>
+      </div>
+      </div>
 
-        <div id="more-apps" class="grid2" style="grid-column:1/-1;margin-right:0"></div>
+      <!-- 主题：预留 -->
+      <div class="subpane" id="sub-ext-theme">
+        <div class="grid2">
+          <div class="box full">
+            <div class="box-h"><div class="box-t">主题</div></div>
+            <div class="hint">暂无内容</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 其他：更多应用（侧视转向检测 / 车机执行端） -->
+      <div class="subpane" id="sub-ext-other">
+        <div id="more-apps" class="grid2" style="margin-right:0"></div>
       </div>
     </div>
-
     <!-- ============ 关于 ============ -->
     <div class="pane" id="pane-about">
       <div class="grid2">
@@ -2147,6 +2168,7 @@ function switchSub(name) {
   if (name === 'trip' && window.loadTrips) loadTrips();
   if (name === 'uiconfig') ucLoad();
   if (name === 'input' && window.gvCheck) window.gvCheck();
+  if (name === 'ext-other' && window.refreshMoreApps) refreshMoreApps();
 }
 for (var si = 0; si < subtabs.length; si++) {
   subtabs[si].onclick = function () { switchSub(this.getAttribute('data-sub')); };
