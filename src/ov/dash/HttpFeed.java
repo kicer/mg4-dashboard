@@ -1140,8 +1140,11 @@ final class HttpFeed {
             int n;
             while ((n = in.read(b)) > 0) sb.append(new String(b, 0, n, "UTF-8"));
             in.close();
-            /* 和 Updater.latestAssetUrl 一致：只看 /releases/latest，找不到由前端用 url 兜底 */
-            JSONObject rel = new JSONObject(sb.toString());
+            /* 兼容 /releases（数组）和 /releases/latest（对象），取第一个 release */
+            String json = sb.toString().trim();
+            JSONObject rel = json.startsWith("[")
+                    ? new JSONArray(json).optJSONObject(0) : new JSONObject(json);
+            if (rel == null) return "{\"ok\":false,\"reason\":\"empty releases\"}";
             JSONArray assets = rel.optJSONArray("assets");
             if (assets != null) {
                 for (int j = 0; j < assets.length(); j++) {
