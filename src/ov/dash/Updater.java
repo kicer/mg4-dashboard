@@ -171,6 +171,72 @@ final class Updater {
         }, "carcmd-install").start();
     }
 
+    /* ---------------- 更多应用（扩展 tab 通用下载安装） ---------------- */
+
+    /** 查询已安装版本：{"installed":true/false,"version":"1.0.0"}。 */
+    static String moreAppStatus(Context ctx, String pkg) {
+        boolean ok = false;
+        String ver = "";
+        try {
+            PackageInfo pi = ctx.getPackageManager().getPackageInfo(pkg, 0);
+            ok = true;
+            ver = pi.versionName == null ? "" : pi.versionName;
+        } catch (Throwable ignore) {
+            // 未安装
+        }
+        try {
+            JSONObject o = new JSONObject();
+            o.put("installed", ok);
+            o.put("version", ver);
+            return o.toString();
+        } catch (Throwable t) {
+            return "{\"installed\":false,\"version\":\"\"}";
+        }
+    }
+
+    /** 下载指定 APK，按 versionCode 比对后安装（与 installCarCmd 同流程）。 */
+    static void moreAppInstall(final Context ctx, final String pkg, final String url,
+                               final String name, final Cb cb) {
+        say(cb, "正在检查 " + name + "…", false);
+        new Thread(new Runnable() {
+            public void run() {
+                if (!online(ctx)) { say(cb, "无网络连接", true); return; }
+                if (!AdbShell.reachable() && !enableAdbTcp()) {
+                    say(cb, "adbd 没开无线调试", true);
+                    return;
+                }
+                File out = new File(ctx.getCacheDir(), "more_" + pkg.replaceAll("[^A-Za-z0-9_]", "_") + ".apk");
+                String err = download(withIds(ctx, url), out, cb, "下载 " + name);
+                if (err != null) { say(cb, "下载失败：" + err, true); return; }
+                PackageInfo apk = ctx.getPackageManager().getPackageArchiveInfo(out.getAbsolutePath(), 0);
+                if (apk == null) { say(cb, "APK 解析失败", true); out.delete(); return; }
+                int cur = -1;
+                try {
+                    cur = ctx.getPackageManager().getPackageInfo(pkg, 0).versionCode;
+                } catch (Throwable ignore) {
+                    // 未安装
+                }
+                Log.e(TAG, "moreApp " + pkg + ": remote=" + apk.versionCode
+                        + " (" + apk.versionName + ") local=" + cur);
+                if (cur >= 0 && cur >= apk.versionCode) {
+                    out.delete();
+                    say(cb, name + " 已是最新 v" + apk.versionName, false);
+                    return;
+                }
+                say(cb, "正在安装 " + name + " v" + apk.versionName + "…", false);
+                String res = installFile(ctx, out, null, true,
+                        DashService.config() == null ? null
+                                : DashService.config().installInstaller);
+                if (res != null && res.contains("Success")) {
+                    out.delete();
+                    say(cb, name + " 安装成功 v" + apk.versionName, false);
+                } else {
+                    say(cb, "安装失败：" + (res == null ? "无输出" : res.trim()), true);
+                }
+            }
+        }, "moreapp-install").start();
+    }
+
     /* ---------------- Live2D 扩展 ---------------- */
 
     /** Live2D 支持包的下载地址（3 个 js + 自带 mark 模型）。 */

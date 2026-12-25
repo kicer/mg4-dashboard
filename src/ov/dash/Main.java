@@ -486,6 +486,23 @@ public class Main extends Activity {
             return Updater.live2dStatus();
         }
 
+        /** 更多应用：查询已安装版本（JSON：installed/version）。 */
+        @JavascriptInterface
+        public String moreAppStatus(String pkg) {
+            return Updater.moreAppStatus(Main.this, pkg);
+        }
+
+        /** 更多应用：下载 APK，按 versionCode 比对后安装，回调 window.onMoreAppInstall。 */
+        @JavascriptInterface
+        public void moreAppInstall(final String pkg, final String url, final String name) {
+            Updater.moreAppInstall(Main.this, pkg, url, name, new Updater.Cb() {
+                @Override
+                public void on(String text, boolean bad) {
+                    jsCall2("onMoreAppInstall", text, bad);
+                }
+            });
+        }
+
         /** 从 zip 导入模型（异步）：解到 live2d/model/<zip 名>/，
          *  完成后回调 window.onLive2DImport(modelJsonPath, bad)。不阻塞 WebView。 */
         @JavascriptInterface
