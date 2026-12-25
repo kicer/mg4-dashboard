@@ -1375,6 +1375,10 @@ final class HttpFeed {
         if (param(form, "pilot") != null) {
             return pilotCmd();
         }
+        /* 重建 launcher 应用列表缓存（固定命令，不开放任意 shell） */
+        if (param(form, "refreshLauncher") != null) {
+            return refreshLauncherCmd();
+        }
         String cmd = param(form, "cmd");
         // ① 有 cmd 先试 carcmd
         if (cmd != null && !cmd.isEmpty()) {
@@ -1405,6 +1409,17 @@ final class HttpFeed {
             return "{\"ok\":true,\"via\":\"act\",\"fallback\":true}";
         }
         return "{\"ok\":false,\"reason\":\"carcmd unavailable and no fallback params\"}";
+    }
+
+    /** 重启 launcher 让其重新扫描已安装应用（pm install 后菜单有时不刷新）。 */
+    private String refreshLauncherCmd() {
+        try {
+            AdbShell.exec(ctx, "am force-stop com.zone.hmi.launcher", 5000);
+            AdbShell.exec(ctx, "monkey -p com.zone.hmi.launcher 1", 5000);
+            return "{\"ok\":true,\"via\":\"refreshLauncher\"}";
+        } catch (Throwable t) {
+            return "{\"ok\":false,\"reason\":" + JSONObject.quote(String.valueOf(t)) + "}";
+        }
     }
 
     /**

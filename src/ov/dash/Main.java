@@ -486,6 +486,17 @@ public class Main extends Activity {
             return Updater.live2dStatus();
         }
 
+        /** 统一命令桥（语义同 /run）：open=<pkg>、refreshLauncher=1 等固定命令。 */
+        @JavascriptInterface
+        public String run(String form) {
+            try {
+                return HttpFeed.runCmd(Main.this, form, true);
+            } catch (Throwable t) {
+                Log.e(TAG, "run fail: " + t);
+                return "{\"ok\":false,\"reason\":\"" + t + "\"}";
+            }
+        }
+
         /** 更多应用：查询已安装版本（JSON：installed/version）。 */
         @JavascriptInterface
         public String moreAppStatus(String pkg) {

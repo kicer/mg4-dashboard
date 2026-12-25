@@ -194,6 +194,10 @@
   .upd:active{background:rgba(0,151,173,.2)}
   /* 操作行里按钮独占一行，去掉 .upd 为「文字后跟按钮」预留的左间距 */
   .upd.solo{margin-left:0}
+  /* 更多应用「打开」按钮：与 .upd 同尺寸，透明无背景、白字描边，和下载更新留 32px 间距 */
+  .upd.open-app{margin:0 12px 0 0;background:transparent;border-color:var(--border2);
+    color:var(--text-btn)}
+  .upd.open-app:active{background:var(--bg-hover)}
   /* 车机控制：状态行右侧的图标按钮（刷新） */
   .icon-btn{display:inline-flex;align-items:center;justify-content:center;
     margin-left:14px;padding:8px;border-radius:9px;font-family:inherit;cursor:pointer;
@@ -768,6 +772,11 @@
           <div class="k">ADB服务</div>
           <div class="v ver-v"><label class="sw"><input type="checkbox" id="sw-adb"><i></i></label>
             <span class="url" id="ab-adb">—</span></div>
+        </div>
+        <div class="row">
+          <div class="k">应用列表</div>
+          <div class="v ver-v"><span id="ab-apps">检测中…</span>
+            <button class="mini" id="btn-refresh-launcher">重建菜单缓存</button></div>
         </div>
       </div>
 
@@ -2102,6 +2111,7 @@ function load() {
   renderAbout();
   loadTrips();
   refreshCarCmd();
+  refreshAppCount();
   refreshMoreApps();
   bindL2dScale();
 
@@ -2176,6 +2186,30 @@ document.getElementById('btn-update').onclick = function () {
 };
 
 /* Updater 的回调：升级检查可能会自愈 adbd，所以每次都要重读一遍状态 */
+function refreshAppCount() {
+  var el = document.getElementById('ab-apps');
+  if (!el) return;
+  fetch('http://127.0.0.1:8090/apps').then(function (r) { return r.json(); }).then(function (d) {
+    var apps = (d && d.apps) || [];
+    var n = 0;
+    for (var i = 0; i < apps.length; i++) {
+      if (apps[i].installer === 'com.zone.hmi.appstore') n++;
+    }
+    el.textContent = '已安装 ' + n + ' 个应用';
+  }).catch(function () { el.textContent = '—'; });
+}
+
+document.getElementById('btn-refresh-launcher').onclick = function () {
+  if (!window.dash || !dash.run) { toast('预览环境不支持', true); return; }
+  toast('正在重建应用列表…');
+  try {
+    var res = JSON.parse(dash.run('refreshLauncher=1'));
+    toast(res && res.ok ? '已重建应用列表' : ('重建失败：' + (res && res.reason ? res.reason : '未知')),
+          !(res && res.ok));
+    refreshAppCount();
+  } catch (e) { toast('重建失败：' + e, true); }
+};
+
 window.onMoreAppInstall = function (text, bad) { toast(text, bad); refreshMoreApps(); };
 
 window.onUpdate = function (text, bad) {
@@ -2603,7 +2637,7 @@ var MORE_APPS = [
   },
   {
     id: 'mg4-agent-device',
-    name: '车机执行端',
+    name: '车机远端执行',
     pkg: 'ov.agent',
     desc: 'MG4 车机 agent 执行端。主动出站连接远端服务，\n收到 exec 时借本机 adbd 以 shell 身份执行命令；首次接入需服务端审批。',
     api: 'https://git.foresh.com/api/v1/repos/kicer/mg4-agent-device/releases/latest',
@@ -2629,6 +2663,7 @@ var MORE_APPS = [
         '</button></div></div>' +
       '<div class="row"><div class="k">详情</div><div class="v more-desc" id="more-desc-' + i + '"></div></div>' +
       '<div class="row"><div class="k">操作</div><div class="v ver-v">' +
+        '<button class="upd solo open-app" id="more-open-' + i + '" style="display:none">打开</button>' +
         '<button class="upd solo" id="more-dl-' + i + '">' +
         '<svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/></svg>' +
         '下载更新</button></div></div>';
@@ -2638,6 +2673,15 @@ var MORE_APPS = [
 
     var dl = document.getElementById('more-dl-' + i);
     var st = document.getElementById('more-st-' + i);
+    var op = document.getElementById('more-open-' + i);
+    if (op) op.onclick = function () {
+      if (!window.dash || !dash.run) { toast('预览环境不支持', true); return; }
+      try {
+        var res = JSON.parse(dash.run('open=' + encodeURIComponent(a.pkg)));
+        if (res && res.ok === false) toast('打开失败：' + (res.reason || '未知'), true);
+      } catch (e) { toast('打开失败：' + e, true); }
+    };
+
     dl.onclick = function () {
       if (!window.dash || !dash.moreAppInstall) { toast('预览环境不支持', true); return; }
       dl.disabled = true;
@@ -2711,6 +2755,8 @@ function refreshMoreApps() {
       var s = JSON.parse(dash.moreAppStatus(a.pkg));
       st.textContent = s.installed ? ('已安装 v' + s.version) : '未安装';
       st.style.color = s.installed ? '' : 'var(--warn)';
+      var op = document.getElementById('more-open-' + i);
+      if (op) op.style.display = s.installed ? '' : 'none';
     } catch (e) { st.textContent = '检测失败'; st.style.color = 'var(--warn)'; }
   });
 }
