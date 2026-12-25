@@ -88,6 +88,10 @@
   .hint{font-size:16px;color:var(--text3);line-height:1.7;margin-top:14px}
   /* 更多应用：详情可多行 */
   .more-desc{font-size:16px;color:var(--text2);line-height:1.65;white-space:pre-line}
+  /* 更多应用容器：横向两列，卡片等高 */
+  #more-apps.grid2{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;
+    margin-right:0}
+  #more-apps.grid2 > .box{width:calc(50% - 20px);margin-right:20px;margin-bottom:20px}
 
   label.chk{display:inline-flex;align-items:center;font-size:17px;color:var(--chk);cursor:pointer}
   label.chk input{width:30px;height:30px;margin:0 10px 0 0;accent-color:var(--accent)}
@@ -736,7 +740,7 @@
           <div class="hint">安装后走命令注入，否则回退至无障碍模式</div>
         </div>
 
-        <div id="more-apps" style="grid-column:1/-1"></div>
+        <div id="more-apps" class="grid2" style="grid-column:1/-1;margin-right:0"></div>
       </div>
     </div>
 
@@ -2601,7 +2605,7 @@ var MORE_APPS = [
     id: 'mg4-agent-device',
     name: '车机执行端',
     pkg: 'ov.agent',
-    desc: 'MG4 车机 agent 执行端。主动出站连 wss://agent.ai.foresh.com/dev/ws，\n收到 exec 时借本机 adbd 以 shell 身份执行命令；首次接入需服务端审批。',
+    desc: 'MG4 车机 agent 执行端。主动出站连接远端服务，\n收到 exec 时借本机 adbd 以 shell 身份执行命令；首次接入需服务端审批。',
     api: 'https://git.foresh.com/api/v1/repos/kicer/mg4-agent-device/releases',
     url: '',
     asset: 'agent.apk'
@@ -2644,7 +2648,8 @@ var MORE_APPS = [
         if (st) st.textContent = '下载中…';
         dash.moreAppInstall(a.pkg, url, a.name);
       }).catch(function (e) {
-        toast('获取地址失败：' + e.message, true);
+        toast('获取地址失败：' + (e && e.message ? e.message : e), true);
+        if (st) st.textContent = '获取失败';
         refreshMoreApps();
       }).then(function () { dl.disabled = false; });
     };
@@ -2655,12 +2660,16 @@ var MORE_APPS = [
 function moreAppUrl(a) {
   if (a.url) return Promise.resolve(a.url);
   if (!a.api) return Promise.resolve('');
-  return fetch('/moreapp/url?api=' + encodeURIComponent(a.api)
-      + '&asset=' + encodeURIComponent(a.asset || '')).then(function (r) {
+  var q = '/moreapp/url?api=' + encodeURIComponent(a.api)
+      + '&asset=' + encodeURIComponent(a.asset || '');
+  /* file:// 页面 fetch 相对路径会解析成 file:///moreapp/url，必须给绝对本机地址 */
+  return fetch('http://127.0.0.1:8090' + q).then(function (r) {
     return r.json();
   }).then(function (o) {
     if (!o || !o.ok) throw new Error((o && o.reason) || '无法获取下载地址');
     return o.url;
+  }).catch(function (e) {
+    throw new Error('地址请求：' + (e && e.message ? e.message : e));
   });
 }
 
