@@ -37,6 +37,9 @@ final class Updater {
     /** 发版 tag 固定为 v2.x.x，附件替换即升级（ov.dash 与 carcmd 同仓库 release）。 */
     static final String URL_BASE =
             "https://git.foresh.com/kicer/mg4-dashboard/releases/download/v2.x.x/";
+    /** 发版按新 tag 打包；检查更新先查 API 最新 release 的 ovdash.apk，失败/缺附件回退 URL_BASE。 */
+    static final String URL_RELEASES_API =
+            "https://git.foresh.com/api/v1/repos/kicer/mg4-dashboard/releases";
     static final String URL_OVDASH = URL_BASE + "ovdash.apk";
     static final String URL_CARCMD = URL_BASE + "carcmd.apk";
     static final String PKG_CARCMD = "ov.carcmd";
@@ -78,8 +81,10 @@ final class Updater {
                     say(cb, "adbd 没开无线调试，请在车机上开启无线 adb", true);
                     return;
                 }
+                String url = latestAssetUrl("ovdash.apk", URL_OVDASH);
+                Log.e(TAG, "update url=" + url);
                 File out = new File(ctx.getCacheDir(), "update.apk");
-                String err = download(withIds(ctx, URL_OVDASH), out, cb, "下载更新包");
+                String err = download(withIds(ctx, url), out, cb, "下载更新包");
                 if (err != null) {
                     say(cb, "下载失败：" + err, true);
                     return;
@@ -389,6 +394,46 @@ final class Updater {
         if (cb != null) {
             cb.on(text, bad);
         }
+    }
+
+    /**
+     * 查 releases API 取最新 release 中指定附件的下载地址。
+     * 任何失败（网络/解析/没有该附件）都回退到 fallback，保证老版本 v2.x.x 兜底可用。
+     */
+    static String latestAssetUrl(String assetName, String fallback) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(URL_RELEASES_API).openConnection();
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(8000);
+            if (c.getResponseCode() != 200) {
+                return fallback;
+            }
+            StringBuilder sb = new StringBuilder();
+            InputStream in = c.getInputStream();
+            byte[] b = new byte[8192];
+            int n;
+            while ((n = in.read(b)) > 0) sb.append(new String(b, 0, n, "UTF-8"));
+            in.close();
+            JSONArray arr = new JSONArray(sb.toString());
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject rel = arr.getJSONObject(i);
+                JSONArray assets = rel.optJSONArray("assets");
+                if (assets == null) continue;
+                for (int j = 0; j < assets.length(); j++) {
+                    JSONObject a = assets.getJSONObject(j);
+                    if (assetName.equals(a.optString("name"))) {
+                        String u = a.optString("browser_download_url", "");
+                        if (u.length() > 0) return u;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "latestAssetUrl " + assetName + " fail: " + t);
+        } finally {
+            if (c != null) c.disconnect();
+        }
+        return fallback;
     }
 
     private static String download(String url, File out, Cb cb, String label) {
