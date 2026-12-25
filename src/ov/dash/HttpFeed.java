@@ -198,6 +198,13 @@ final class HttpFeed {
             sendAsset(s, "keys.txt", "text/plain; charset=utf-8");
         } else if ("/apps".equals(path)) {
             send(s, 200, "application/json; charset=utf-8", appsJson());
+        } else if ("/moreapp/url".equals(path)) {
+            /* 扩展 tab 的「更多应用」取最新 release 附件地址：
+               WebView 是 file://，直连外网会被 CORS/网络策略拦，统一由本机 8090 代取。 */
+            String api = param(query, "api");
+            String asset = param(query, "asset");
+            send(s, 200, "application/json; charset=utf-8",
+                    moreAppUrl(api, asset));
         } else if ("/json".equals(path)) {
             String body = pick(src.json(), query);
             send(s, 200, "application/json; charset=utf-8", body == null ? "{}" : body);
@@ -1111,6 +1118,48 @@ final class HttpFeed {
                 // ignore
             }
             snap.delete();
+        }
+    }
+
+    /** 代 WebView 查 releases API，返回 {"ok":true,"url":"..."} 或 {"ok":false,"reason":"..."}。 */
+    static String moreAppUrl(String api, String asset) {
+        if (api == null || !api.startsWith("https://git.foresh.com/api/v1/repos/")) {
+            return "{\"ok\":false,\"reason\":\"api not allowed\"}";
+        }
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(api).openConnection();
+            c.setConnectTimeout(6000);
+            c.setReadTimeout(10000);
+            if (c.getResponseCode() != 200) {
+                return "{\"ok\":false,\"reason\":\"HTTP " + c.getResponseCode() + "\"}";
+            }
+            StringBuilder sb = new StringBuilder();
+            InputStream in = c.getInputStream();
+            byte[] b = new byte[8192];
+            int n;
+            while ((n = in.read(b)) > 0) sb.append(new String(b, 0, n, "UTF-8"));
+            in.close();
+            JSONArray arr = new JSONArray(sb.toString());
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject rel = arr.getJSONObject(i);
+                JSONArray assets = rel.optJSONArray("assets");
+                if (assets == null) continue;
+                for (int j = 0; j < assets.length(); j++) {
+                    JSONObject a = assets.getJSONObject(j);
+                    if (asset != null && asset.equals(a.optString("name"))) {
+                        String u = a.optString("browser_download_url", "");
+                        if (u.length() > 0) {
+                            return new JSONObject().put("ok", true).put("url", u).toString();
+                        }
+                    }
+                }
+            }
+            return "{\"ok\":false,\"reason\":\"asset not found\"}";
+        } catch (Throwable t) {
+            return "{\"ok\":false,\"reason\":" + JSONObject.quote(String.valueOf(t)) + "}";
+        } finally {
+            if (c != null) c.disconnect();
         }
     }
 
