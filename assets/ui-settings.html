@@ -404,6 +404,7 @@
   .t-on{font-size:15px;font-weight:600;color:var(--ok)}
   .t-hr{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
   .t-hr .icon-btn{margin-left:10px}
+  .t-hint{font-size:14px;color:var(--text3);white-space:nowrap}
   .t-hr .t-on{margin-left:14px}
   .t-hr .t-meta{white-space:nowrap}
   .t-meta{font-size:15px;color:var(--text3);line-height:1.7}
@@ -3123,9 +3124,9 @@ function renderThemes() {
   }
   var cards = [
     { id: 'default', name: '系统默认', ver: '', state: '', local: true, previewCount: 0,
-      desc: '跟 APK 版本走的官方页面（media 数据目录里的那份）' },
+      desc: '当前的官方默认页面（/sdcard/Android/media/ov.dash）' },
     { id: '_mine', name: '我的修改', ver: '', state: '', local: true, previewCount: 0,
-      desc: 'Download/ov.dash 下你自己改的页面（应用主题不会改它们）' }
+      desc: '你自己改的页面（/sdcard/Download/ov.dash）' }
   ];
   var localById = {};
   ((themeInfo && themeInfo.themes) || []).forEach(function (t) { localById[t.id] = t; });
@@ -3152,10 +3153,11 @@ function themeCard(c, cur) {
   var hr = null;
   if (cur === c.id) {
     hr = el('div', 't-hr');
-    hr.appendChild(el('span', 't-on', '✓ 已应用'));
+    hr.appendChild(el('span', 't-on', '✓ '));
   }
   if (c.id === '_mine') {
     if (!hr) hr = el('div', 't-hr');
+    hr.appendChild(el('span', 't-hint', '感觉不对先点这里->'));
     var bs = el('button', 'icon-btn');
     bs.title = '同步最新脚本';
     bs.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/>'
