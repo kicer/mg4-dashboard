@@ -1657,6 +1657,9 @@ function renderAdb() {
       if (v) {
         toast('正在开启 ADB…');
         dash.setAdb(true);
+      } else {
+        /* MG4X 会真的关掉 adb（USB 切回主机）；MG4 只表示不用 */
+        dash.setAdb(false);
       }
       renderAdb();
       setTimeout(renderAdb, 1500);

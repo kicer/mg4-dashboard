@@ -734,7 +734,14 @@ public class Main extends Activity {
                 @Override
                 public void run() {
                     if (!on) {
-                        jsCall2("onAdb", "ADB 已关闭", false);
+                        /* 只有 MG4X 能真的关（走工程模式 setAdbStatus(0)，USB 切回主机、U 盘回来）；
+                           MG4 没有这个开关，保持「只不用、不断开」 */
+                        if ("MG4X".equals(DeviceId.type())) {
+                            boolean ok = EngAdb.disable(Main.this);
+                            jsCall2("onAdb", ok ? "ADB 已关闭" : "关闭 ADB 失败", !ok);
+                        } else {
+                            jsCall2("onAdb", "ADB 已关闭", false);
+                        }
                         return;
                     }
                     boolean ok = Adb.ensure(Main.this, 10000);

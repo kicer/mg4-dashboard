@@ -30,8 +30,18 @@ final class EngAdb {
     private EngAdb() {
     }
 
-    /** 开 adb；成功返回 true。最多等 8 秒绑定。 */
+    /** 开 adb（= set(ctx, true)）。 */
     static boolean enable(Context ctx) {
+        return set(ctx, true);
+    }
+
+    /** 关 adb（= set(ctx, false)）；MG4X 上会把 USB 角色切回主机（U 盘回来）。 */
+    static boolean disable(Context ctx) {
+        return set(ctx, false);
+    }
+
+    /** 通过工程模式设 adb 开关；成功返回 true。最多等 8 秒绑定。 */
+    static boolean set(Context ctx, boolean on) {
         final IBinder[] got = new IBinder[1];
         final CountDownLatch latch = new CountDownLatch(1);
         ServiceConnection conn = new ServiceConnection() {
@@ -63,8 +73,8 @@ final class EngAdb {
                 Log.e(TAG, "eng getService(settings)=null");
                 return false;
             }
-            boolean ok = setAdbStatusRetry(settings, true);
-            Log.e(TAG, "eng setAdbStatus(true) -> " + ok);
+            boolean ok = setAdbStatusRetry(settings, on);
+            Log.e(TAG, "eng setAdbStatus(" + on + ") -> " + ok);
             return ok;
         } catch (Throwable t) {
             Log.e(TAG, "eng adb fail: " + t);
