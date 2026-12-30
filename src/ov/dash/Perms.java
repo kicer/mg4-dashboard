@@ -38,7 +38,7 @@ final class Perms {
     /** 只读检查，不修改任何权限；用于设置页打开时刷新状态。 */
     static synchronized String readOnly(Context ctx) {
         try {
-            if (!AdbShell.reachable() && !AdbShell.setTcp(true)) {
+            if (!Adb.ensure(ctx, 10000)) {
                 state = "adb 不可用，无法自检";
                 return state;
             }
@@ -70,7 +70,7 @@ final class Perms {
     }
 
     private static String checkAndFix0(Context ctx) {
-        if (!AdbShell.reachable() && !AdbShell.setTcp(true)) {
+        if (!Adb.ensure(ctx, 10000)) {
             state = "adb 不可用，无法自检";
             Log.e(TAG, "perms: adb 不可用");
             return state;

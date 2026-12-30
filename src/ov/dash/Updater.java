@@ -70,7 +70,7 @@ final class Updater {
                     say(cb, "无网络连接，无法检查更新", true);
                     return;
                 }
-                if (!AdbShell.reachable() && !enableAdbTcp()) {
+                if (!Adb.ensure(ctx, 10000)) {
                     say(cb, "adbd 没开无线调试，请在车机上开启无线 adb", true);
                     return;
                 }
@@ -116,7 +116,7 @@ final class Updater {
         new Thread(new Runnable() {
             public void run() {
                 if (!online(ctx)) { say(cb, "无网络连接", true); return; }
-                if (!AdbShell.reachable() && !enableAdbTcp()) {
+                if (!Adb.ensure(ctx, 10000)) {
                     say(cb, "adbd 没开无线调试", true);
                     return;
                 }
@@ -196,7 +196,7 @@ final class Updater {
         new Thread(new Runnable() {
             public void run() {
                 if (!online(ctx)) { say(cb, "无网络连接", true); return; }
-                if (!AdbShell.reachable() && !enableAdbTcp()) {
+                if (!Adb.ensure(ctx, 10000)) {
                     say(cb, "adbd 没开无线调试", true);
                     return;
                 }
@@ -654,35 +654,6 @@ final class Updater {
             }
         }
         f.delete();
-    }
-
-    private static boolean enableAdbTcp() {
-        try {
-            Log.e(TAG, "update: 尝试自己开 adbd tcp");
-            sh("setprop", "sys.usb.config", "none");
-            sh("setprop", "service.adb.tcp.port", "5555");
-            sh("setprop", "sys.usb.config", "adb");
-        } catch (Throwable t) {
-            Log.e(TAG, "update: setprop fail: " + t);
-        }
-        for (int i = 0; i < 8; i++) {
-            if (AdbShell.reachable()) {
-                Log.e(TAG, "update: adbd tcp 已就绪");
-                return true;
-            }
-            try {
-                Thread.sleep(1000);
-            } catch (Throwable ignore) {
-                // ignore
-            }
-        }
-        return false;
-    }
-
-    private static void sh(String... args) throws Exception {
-        Process p = Runtime.getRuntime().exec(args);
-        int code = p.waitFor();
-        Log.e(TAG, "update: " + String.join(" ", args) + " -> " + code);
     }
 
     /**
