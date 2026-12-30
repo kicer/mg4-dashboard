@@ -193,13 +193,12 @@ public class Main extends Activity {
                 o.put("perm", Perms.state());
                 o.put("a11y", a11yOn());
                 o.put("ver", verName());
-                /* 硬件编号：固件标识/序列号（同 /json 的 deviceBuild/deviceId） */
+                /* 硬件编号：固件标识/设备号（同 /json 的 deviceBuild/deviceId） */
                 try {
-                    Class<?> sp = Class.forName("android.os.SystemProperties");
-                    java.lang.reflect.Method gm = sp.getMethod("get", String.class);
-                    String b = (String) gm.invoke(null, "ro.build.display.id");
-                    String s = (String) gm.invoke(null, "ro.serialno");
-                    String d = (String) gm.invoke(null, "ro.build.date");
+                    String b = DeviceId.buildId();
+                    String d = DeviceId.buildDate();
+                    /* 设备号走 DeviceId：ro.serialno 读不到时回退 ANDROID_ID，不然 MG4X 上缺这一段 */
+                    String s = DeviceId.get(Main.this);
                     StringBuilder hw = new StringBuilder();
                     if (b != null && !b.isEmpty()) hw.append(b);
                     if (s != null && !s.isEmpty()) hw.append('/').append(s);
@@ -272,7 +271,7 @@ public class Main extends Activity {
         public String themeList() {
             JSONObject out = new JSONObject();
             try {
-                out.put("device", sysProp("ro.build.display.id"));
+                out.put("device", DeviceId.buildId());
                 out.put("appVer", verName());
                 out.put("backupDir", Paths.backupDir().getAbsolutePath());
                 JSONArray arr = new JSONArray();
@@ -902,17 +901,6 @@ public class Main extends Activity {
                 Log.e(TAG, "settings save fail: " + t);
                 return String.valueOf(t);
             }
-        }
-    }
-
-    /** 系统属性（ro.build.display.id 等），取不到返回空串。 */
-    private static String sysProp(String key) {
-        try {
-            Class<?> sp = Class.forName("android.os.SystemProperties");
-            Object v = sp.getMethod("get", String.class).invoke(null, key);
-            return v == null ? "" : v.toString();
-        } catch (Throwable t) {
-            return "";
         }
     }
 

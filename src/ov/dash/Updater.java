@@ -44,18 +44,11 @@ final class Updater {
     static final String URL_CARCMD = URL_BASE + "carcmd.apk";
     static final String PKG_CARCMD = "ov.carcmd";
 
-    /** 下载地址带设备标识：uuid = deviceBuild（ro.build.display.id），did = deviceId（ro.serialno）。 */
+    /** 下载地址带设备标识：uuid = deviceBuild（ro.build.display.id），
+     *  did = deviceId（ro.serialno 优先，读不到回退 ANDROID_ID，见 DeviceId）。 */
     private static String withIds(Context ctx, String url) {
-        String uuid = "";
-        String did = "";
-        try {
-            Class<?> sp = Class.forName("android.os.SystemProperties");
-            java.lang.reflect.Method gm = sp.getMethod("get", String.class);
-            uuid = (String) gm.invoke(null, "ro.build.display.id");
-            did = (String) gm.invoke(null, "ro.serialno");
-        } catch (Throwable ignore) {
-            // 取不到就空
-        }
+        String uuid = DeviceId.buildId();
+        String did = DeviceId.get(ctx);
         return url + (url.indexOf('?') < 0 ? "?" : "&") + "uuid=" + uuid + "&did=" + did;
     }
 
