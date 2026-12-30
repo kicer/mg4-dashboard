@@ -800,8 +800,11 @@ final class Updater {
 
     /** 装之前写下目标版本，下次启动对账用。 */
     private static final String PENDING = "/sdcard/Download/ovdash-pending.txt";
-    /** pm install 的输出现写到这，再单独 cat 回来（见 installFile 注释）。 */
-    private static final String LOG = "/sdcard/Download/.ovinstall.log";
+    /** pm install 的输出现写到这，再单独 cat 回来（见 installFile 注释）。
+     *  必须落在 /data/local/tmp：pm 只是 cmd 的壳，cmd 会把自己的 stdout/stderr fd 通过 binder
+     *  交给 system_server；重定向到 /sdcard（FUSE）时该 fd 传递被 SELinux 拒，
+     *  整个事务失败，只会拿到“Failure calling service package: Failed transaction (2147483646)”。 */
+    private static final String LOG = "/data/local/tmp/.ovinstall.log";
 
     /**
      * 走内置 adb：APK 先落到 /sdcard/Download（保持原文件名），再让 shell 身份 pm install。
@@ -823,10 +826,24 @@ final class Updater {
             /* 文件名可能带空格和括号（浏览器重名会加 “ (1)”），shell 里必须引起来，
              * 不然 (1) 被当成子 shell 语法，整条 pm install 根本不会执行 */
             String quoted = "'" + dst.getAbsolutePath().replace("'", "'\\''") + "'";
-            String cmd = "pm install --user 0 "
-                    + (keepIcon && installer != null && !installer.isEmpty()
-                            ? "-i " + installer + " " : "")
-                    + "-r " + quoted + " > '" + LOG + "' 2>&1";
+            String inst = keepIcon && installer != null && !installer.isEmpty()
+                    ? "-i " + installer + " " : "";
+            /* 机型不同安装流程不同，一开始就分开：
+             * MG4X：先拷到 /data/local/tmp 再装 —— APK 留在 /sdcard 时 system_server 读 FUSE 被
+             *         SELinux 拒（avc denied read fuse），pm install 只会报 Can't open file
+             * MG4 ：直接用 /sdcard/Download 里的文件装（一直能用，不动） */
+            String cmd;
+            if ("MG4X".equals(DeviceId.type())) {
+                String tmp = "/data/local/tmp/" + dst.getName();
+                String qtmp = "'" + tmp.replace("'", "'\\''") + "'";
+                /* 头尾都 rm：装自身时 pm install 会杀本进程，尾部那条经常执行不到，
+                 * 上一次的残留 APK 靠头部这条清掉 */
+                cmd = "rm -f " + qtmp + "; (cp " + quoted + " " + qtmp + " && pm install --user 0 "
+                        + inst + "-r " + qtmp + ") > '" + LOG + "' 2>&1; rm -f " + qtmp;
+            } else {
+                cmd = "pm install --user 0 " + inst + "-r " + quoted
+                        + " > '" + LOG + "' 2>&1";
+            }
             Log.e(TAG, "update: " + cmd);
             try {
                 /* 输出不要了：adbd 的 shell 流里 Success 经常在第二帧，
