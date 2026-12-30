@@ -193,6 +193,7 @@ public class Main extends Activity {
                 o.put("perm", Perms.state());
                 o.put("a11y", a11yOn());
                 o.put("ver", verName());
+                o.put("devType", DeviceId.type());
                 /* 硬件编号：固件标识/设备号（同 /json 的 deviceBuild/deviceId） */
                 try {
                     String b = DeviceId.buildId();
@@ -727,27 +728,53 @@ public class Main extends Activity {
             }, "ovdash-fixperms").start();
         }
 
-        /** 关于页「ADB服务」开关：开 → Adb.ensure（按车型弄起来）；关 → 不主动断 adb。 */
+        /** 关于页「ADB服务」开关的动作：开 → Adb.ensure（按车型把 adb 弄起来）；
+         *  关 → MG4X 走工程模式 setAdbStatus(0)（USB 切回主机、U 盘回来），MG4 用 setTcp(false)。 */
         @JavascriptInterface
         public void setAdb(final boolean on) {
             new Thread(new Runnable() {
                 @Override
                 public void run() {
                     if (!on) {
-                        /* 只有 MG4X 能真的关（走工程模式 setAdbStatus(0)，USB 切回主机、U 盘回来）；
-                           MG4 没有这个开关，保持「只不用、不断开」 */
+                        boolean ok;
                         if ("MG4X".equals(DeviceId.type())) {
-                            boolean ok = EngAdb.disable(Main.this);
-                            jsCall2("onAdb", ok ? "ADB 已关闭" : "关闭 ADB 失败", !ok);
+                            ok = EngAdb.disable(Main.this);
                         } else {
-                            jsCall2("onAdb", "ADB 已关闭", false);
+                            ok = AdbShell.setTcp(false);
                         }
+                        jsCall2("onAdb", ok ? "ADB 已关闭" : "关闭 ADB 失败", !ok);
                         return;
                     }
                     boolean ok = Adb.ensure(Main.this, 10000);
                     jsCall2("onAdb", ok ? "ADB 已连通" : "ADB 不可用", !ok);
                 }
             }, "ovdash-adbtoggle").start();
+        }
+
+        /** 原生确认框（WebView 的 window.confirm 用不了）：确定 → window.<cb>("1")，取消 "0"。 */
+        @JavascriptInterface
+        public void confirm(final String title, final String msg, final String cb) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    new AlertDialog.Builder(Main.this)
+                            .setTitle(title)
+                            .setMessage(msg)
+                            .setPositiveButton("确定", new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface d, int w) {
+                                    jsCall(cb, "1");
+                                }
+                            })
+                            .setNegativeButton("取消", new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface d, int w) {
+                                    jsCall(cb, "0");
+                                }
+                            })
+                            .show();
+                }
+            });
         }
 
         /** 当前 adbd TCP 状态。 */

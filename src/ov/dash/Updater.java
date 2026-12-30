@@ -70,7 +70,7 @@ final class Updater {
                     say(cb, "无网络连接，无法检查更新", true);
                     return;
                 }
-                if (!Adb.ensure(ctx, 10000)) {
+                if (!AdbShell.reachable()) {
                     say(cb, "adbd 没开无线调试，请在车机上开启无线 adb", true);
                     return;
                 }
@@ -116,7 +116,7 @@ final class Updater {
         new Thread(new Runnable() {
             public void run() {
                 if (!online(ctx)) { say(cb, "无网络连接", true); return; }
-                if (!Adb.ensure(ctx, 10000)) {
+                if (!AdbShell.reachable()) {
                     say(cb, "adbd 没开无线调试", true);
                     return;
                 }
@@ -196,7 +196,7 @@ final class Updater {
         new Thread(new Runnable() {
             public void run() {
                 if (!online(ctx)) { say(cb, "无网络连接", true); return; }
-                if (!Adb.ensure(ctx, 10000)) {
+                if (!AdbShell.reachable()) {
                     say(cb, "adbd 没开无线调试", true);
                     return;
                 }

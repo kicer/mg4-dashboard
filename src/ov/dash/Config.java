@@ -30,9 +30,9 @@ final class Config {
      *  addView 顺序叠，浮层挂上就压住卡片；重启让卡片重新 addView 排到上面。
      *  只在启动时执行一次，此时通常尚未播放。 */
     boolean mediaCenterReset = true;
-    /** 「关于 → ADB服务」开关：允许本应用使用 adb 通道（默认开）。关着时
-     *  Adb.ensure() 直接返回 false，依赖 adb 的功能不可用；不主动断已有 adb。 */
-    boolean adbEnable = true;
+    /** ADB 开机启动：开机时自动把 adb 打开（之后依赖 adb 的功能才能用）。
+     *  MG4 默认开；MG4X 默认关 —— 它开 adb 会把 USB 切成 DEVICE、U 盘会被弹掉。 */
+    boolean adbBoot = !"MG4X".equals(DeviceId.type());
     /** 启动时重启一次生态互联（CarLink）服务：同理让小窗重新 addView 排到浮层上面。默认关。 */
     boolean carlinkReset = false;
     int httpPort = 8090;
@@ -153,7 +153,7 @@ final class Config {
         c.topCheckMs = o.optInt("topCheckMs", c.topCheckMs);
         c.overlayClickable = o.optBoolean("overlayClickable", c.overlayClickable);
         c.mediaCenterReset = o.optBoolean("mediaCenterReset", c.mediaCenterReset);
-        c.adbEnable = o.optBoolean("adbEnable", c.adbEnable);
+        c.adbBoot = o.optBoolean("adbBoot", c.adbBoot);
         c.carlinkReset = o.optBoolean("carlinkReset", c.carlinkReset);
         c.live2d = o.optString("live2d", c.live2d);
         c.theme = o.optString("theme", c.theme);
@@ -246,7 +246,7 @@ final class Config {
             o.put("market", market == null ? "" : market);
             o.put("l2dScale", l2dScale);
             o.put("mediaCenterReset", mediaCenterReset);
-            o.put("adbEnable", adbEnable);
+            o.put("adbBoot", adbBoot);
             o.put("carlinkReset", carlinkReset);
             o.put("steerEnabled", steerEnabled);
             JSONObject sk = new JSONObject();

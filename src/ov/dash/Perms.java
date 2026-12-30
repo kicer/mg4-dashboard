@@ -94,8 +94,8 @@ final class Perms {
             return "";
         }
 
-        /* 有缺项才需要 adb（appops set / settings put / cmd / pm grant） */
-        if (!Adb.ensure(ctx, 10000)) {
+        /* 有缺项才需要 adb（appops set / settings put / cmd / pm grant）；不主动去开 adb */
+        if (!AdbShell.reachable()) {
             state = "adb 不可用，无法自检";
             Log.e(TAG, "perms: adb 不可用");
             return state;

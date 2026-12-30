@@ -283,6 +283,10 @@ public class DashService extends Service {
             public void run() {
                 try {
                     bootPerm = "perm";
+                    /* ADB 开机启动（cfg.adbBoot）：MG4 默认开；MG4X 默认关（开它会把 USB 切走、U 盘弹掉） */
+                    if (cfg.adbBoot && !AdbShell.reachable()) {
+                        Adb.ensure(DashService.this, 10000);
+                    }
                     String fixed = Perms.checkAndFix(DashService.this);
                     /* 首次安装时权限是后补的：启动阶段 addView 已经失败过，
                        补完必须重建一次，否则浮层永远不出现 */

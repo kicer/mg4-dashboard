@@ -580,6 +580,10 @@
             <div class="k">生态互联置顶</div>
             <div class="v inline"><span id="cl-reset"></span><span class="rnote">启动时重启生态互联服务，让其小窗保持在最上层（默认关）</span></div>
           </div>
+          <div class="row">
+            <div class="k">ADB开机启动</div>
+            <div class="v inline"><span id="adb-boot"></span><span class="rnote">MG4 默认开；MG4X 建议关闭，开启会把 USB 切走、U 盘不可用</span></div>
+          </div>
         </div>
       </div>
       </div>
@@ -1012,6 +1016,7 @@ function switchTab(name) {
     pe.className = 'warn';
     pe.textContent = '检查中…';
     dash.permRefresh();
+    renderAdb();                 /* ADB 状态也重读一次 */
   }
 }
 
@@ -1404,6 +1409,8 @@ function renderConfig() {
     markDirty();
   }));
 
+  renderAdbBoot();
+
   /* 换挡语音：改动只标脏，由底部「保存并应用」统一落盘 */
   if (!cfg.trip) cfg.trip = {};
   var gvOn = document.getElementById('gear-voice-on');
@@ -1645,39 +1652,73 @@ function renderAbout() {
   renderAdb();
 }
 
-/* ADB服务：开关 = cfg.adbEnable（默认开）；用户点开的这一刻才 ensure（dash.setAdb），
-   关掉只是不用 adb，不主动把已有的 adb 断掉。右边显示当前通不通。 */
+/* ADB 开机启动（配置）：MG4 默认开、MG4X 默认关；
+   MG4X 由关→开时先 confirm（开机自动开 ADB 会把 USB 切走、U 盘不可用）。 */
+function renderAdbBoot() {
+  var ab = document.getElementById('adb-boot');
+  if (!ab) return;
+  ab.innerHTML = '';
+  ab.appendChild(mkSwitch(cfg.adbBoot === undefined ? (info.devType !== 'MG4X') : !!cfg.adbBoot,
+    function (v) {
+      if (v && info.devType === 'MG4X' && !cfg.adbBoot) {
+        dash.confirm('ADB 开机启动',
+          '开启后开机时会自动开 ADB，USB 会切成设备模式，U 盘将不可用（关掉这个开关后恢复）。',
+          'onAdbBootConfirm');
+        renderAdbBoot();          /* 先弹回原来的关，点确定再置 true */
+        return;
+      }
+      cfg.adbBoot = v;
+      markDirty();
+    }));
+}
+
+window.onAdbBootConfirm = function (v) {
+  if (v !== '1') return;
+  cfg.adbBoot = true;
+  markDirty();
+  renderAdbBoot();
+};
+
+/* ADB服务：开关 = 当前 adb 通不通（点了才动，dash.setAdb）；右边显示状态文字。 */
 function renderAdb() {
+  var on = false;
+  try { on = dash.adbOn(); } catch (e) {}
   var box = document.getElementById('ab-adb-sw');
   if (box) {
     box.innerHTML = '';
-    box.appendChild(mkSwitch(cfg.adbEnable !== false, function (v) {
-      cfg.adbEnable = v;
-      markDirty();
+    box.appendChild(mkSwitch(on, function (v) {
       if (v) {
-        toast('正在开启 ADB…');
-        dash.setAdb(true);
+        if (info && info.devType === 'MG4X') {
+          /* MG4X 开 adb 会把 USB 切成设备模式 → U 盘弹掉，先确认一下 */
+          dash.confirm('开启 ADB', '开启后 USB 会切成设备模式，U 盘将不可用（关闭 ADB 后恢复）。继续吗？',
+            'onAdbConfirm');
+        } else {
+          toast('正在开启 ADB…');
+          dash.setAdb(true);
+        }
       } else {
-        /* MG4X 会真的关掉 adb（USB 切回主机）；MG4 只表示不用 */
         dash.setAdb(false);
       }
-      renderAdb();
       setTimeout(renderAdb, 1500);
     }));
   }
   var t = document.getElementById('ab-adb');
   if (!t) return;
-  if (cfg.adbEnable === false) {
-    t.className = 'url';
-    t.textContent = '已关闭';
-    return;
-  }
-  var on = false;
-  try { on = dash.adbOn(); } catch (e) {}
   /* 必须保留 url 类：.ver-v .url 才有 margin-left:16px，不然字会贴在开关上 */
   t.className = 'url ' + (on ? 'ok' : 'warn');
-  t.textContent = on ? '已连通 127.0.0.1:5555' : '未开启';
+  t.textContent = on ? '已连通 127.0.0.1:5555' : '未连接';
 }
+
+/* 确认框回调（dash.confirm）："1" 确定 / "0" 取消 */
+window.onAdbConfirm = function (v) {
+  if (v !== '1') {
+    renderAdb();
+    return;
+  }
+  toast('正在开启 ADB…');
+  dash.setAdb(true);
+  setTimeout(renderAdb, 1500);
+};
 
 window.onAdb = function (text, bad) {
   toast(text, bad);
