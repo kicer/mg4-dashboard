@@ -1,12 +1,23 @@
 package ov.dash;
 
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.AppOpsManager;
+import android.app.NotificationManager;
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.os.Environment;
+import android.provider.Settings;
 import android.util.Log;
+import android.view.accessibility.AccessibilityManager;
+
+import java.util.List;
 
 /**
  * 权限自检与修复。
  *
- * 服务启动后检查 appops 三项、通知监听、无障碍，缺什么用 adb shell 补什么。
+ * 分两半：状态用本地 API 读（不需要 adb，随时可查）；修复必须走 adb shell
+ * （appops set / settings put / cmd notification / pm grant），
+ * 真要修的时候才 Adb.ensure() 把 adb 弄起来。
  * 位置权限不在此处理：那需要用户在系统弹窗里亲手确认，走设置页的授权流程。
  *
  * 注意：adbd 的 shell 通道对含 ";" 的复合命令会截断，所以这里每条命令单独执行。
@@ -35,16 +46,11 @@ final class Perms {
         return ALL_OK.equals(state);
     }
 
-    /** 只读检查，不修改任何权限；用于设置页打开时刷新状态。 */
+    /** 只读检查：纯本地 API（不需要 adb），不修改任何权限；用于设置页打开时刷新状态。 */
     static synchronized String readOnly(Context ctx) {
         try {
-            if (!Adb.ensure(ctx, 10000)) {
-                state = "adb 不可用，无法自检";
-                return state;
-            }
-            String still = missing(ctx);
-            state = still == null ? "读取失败"
-                    : (still.isEmpty() ? ALL_OK : ("仍缺：" + still));
+            String still = missingLocal(ctx);
+            state = still.isEmpty() ? ALL_OK : ("仍缺：" + still);
             Log.e(TAG, "perms readOnly -> " + state);
         } catch (Throwable t) {
             Log.e(TAG, "perms readOnly fail: " + t);
@@ -70,24 +76,30 @@ final class Perms {
     }
 
     private static String checkAndFix0(Context ctx) {
+        /* 状态用本地 API 读（不依赖 adb） */
+        boolean win = winOk(ctx);
+        boolean usage = usageOk(ctx);
+        boolean storage = storageOk(ctx);
+        boolean notify = notifyOk(ctx);
+        boolean a11yOn = a11ySettingOn(ctx);
+        /* 「设置里已启用」不等于「服务活着」：崩溃后设置项还在，但 instance 已失效。
+           两个都满足才算无障碍正常。 */
+        boolean a11yAlive = a11yOn && TopWatcher.connected;
+        boolean wcp = wcpOk(ctx);
+
+        /* 全部就绪：不碰 adb */
+        if (win && usage && storage && notify && a11yAlive && wcp) {
+            state = ALL_OK;
+            Log.e(TAG, "perms: " + state);
+            return "";
+        }
+
+        /* 有缺项才需要 adb（appops set / settings put / cmd / pm grant） */
         if (!Adb.ensure(ctx, 10000)) {
             state = "adb 不可用，无法自检";
             Log.e(TAG, "perms: adb 不可用");
             return state;
         }
-
-        boolean win = allow(ctx, "SYSTEM_ALERT_WINDOW");
-        boolean usage = allow(ctx, "GET_USAGE_STATS");
-        boolean storage = allow(ctx, "MANAGE_EXTERNAL_STORAGE");
-        boolean notify = has(ctx, "settings get secure enabled_notification_listeners", MEDIA_LISTENER);
-        boolean a11yOn = has(ctx, "settings get secure enabled_accessibility_services", A11Y_SERVICE);
-        /* 「设置里已启用」不等于「服务活着」：崩溃后设置项还在，但 instance 已失效。
-           两个都满足才算无障碍正常。 */
-        boolean a11yAlive = a11yOn && TopWatcher.connected;
-        /* 无线充电面板开关走 AIDL 直写，这个权限是 dangerous 级，pm grant 就行。
-           重装 APK 会清掉，所以放进自检里自愈。 */
-        boolean wcp = has(ctx, "dumpsys package " + PKG,
-                "zone.permission.wirelesscharge.SET: granted=true");
 
         StringBuilder fixed = new StringBuilder();
         if (!win) {
@@ -125,10 +137,9 @@ final class Perms {
             return "";
         }
 
-        /* 修完复查一次，状态只记当前结果 */
-        String still = missing(ctx);
-        state = still == null ? "读取失败"
-                : (still.isEmpty() ? ALL_OK : ("仍缺：" + still));
+        /* 修完复查一次（本地 API），状态只记当前结果 */
+        String still = missingLocal(ctx);
+        state = still.isEmpty() ? ALL_OK : ("仍缺：" + still);
         Log.e(TAG, "perms: 修复[" + fixed.toString().trim() + "] 当前=" + state);
         return fixed.toString();
     }
@@ -151,7 +162,8 @@ final class Perms {
         放在流程末尾，前面的 reload/adb 检查已经给了系统 bind 的时间。 */
     static void fixA11y(Context ctx) {
         if (TopWatcher.connected) return;
-        if (!has(ctx, "settings get secure enabled_accessibility_services", A11Y_SERVICE)) {
+        if (!AdbShell.reachable()) return;   /* 修复要靠 adb，没 adb 就别空转 */
+        if (!a11ySettingOn(ctx)) {
             enableA11y(ctx);
         } else {
             rebindA11y(ctx);
@@ -181,39 +193,94 @@ final class Perms {
         enableA11y(ctx);
     }
 
-    /**
-     * 复查：返回仍缺的项。
-     * 空串 = 全齐；null = 有命令读失败，状态未知（不能当成缺）。
-     */
-    private static String missing(Context ctx) {
+    /* ---------- 本地 API 读状态（不依赖 adb） ---------- */
+
+    private static boolean winOk(Context ctx) {
+        try {
+            return Settings.canDrawOverlays(ctx);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean usageOk(Context ctx) {
+        try {
+            AppOpsManager a = (AppOpsManager) ctx.getSystemService(Context.APP_OPS_SERVICE);
+            return a != null && a.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    android.os.Process.myUid(), PKG) == AppOpsManager.MODE_ALLOWED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean storageOk(Context ctx) {
+        try {
+            return Environment.isExternalStorageManager();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean notifyOk(Context ctx) {
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            return nm != null && nm.isNotificationListenerAccessGranted(
+                    new android.content.ComponentName(ctx, MediaListener.class));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 无障碍是否在系统设置里启用了我们（与服务实例是否活着无关）。 */
+    private static boolean a11ySettingOn(Context ctx) {
+        try {
+            AccessibilityManager am = (AccessibilityManager) ctx.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            if (am == null) {
+                return false;
+            }
+            List<AccessibilityServiceInfo> list =
+                    am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK);
+            for (int i = 0; i < list.size(); i++) {
+                String id = list.get(i).getId();
+                if (id != null && id.startsWith(PKG + "/")) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 无线充电面板开关的 dangerous 权限（pm grant 补的那条）。 */
+    private static boolean wcpOk(Context ctx) {
+        try {
+            return ctx.checkSelfPermission("zone.permission.wirelesscharge.SET")
+                    == PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 本地 API 复查：返回仍缺的项（空串 = 全齐）。不依赖 adb。 */
+    private static String missingLocal(Context ctx) {
         StringBuilder b = new StringBuilder();
-        if (!allow(ctx, "SYSTEM_ALERT_WINDOW")) {
+        if (!winOk(ctx)) {
             b.append("悬浮窗 ");
         }
-        if (!allow(ctx, "GET_USAGE_STATS")) {
+        if (!usageOk(ctx)) {
             b.append("使用情况 ");
         }
-        if (!allow(ctx, "MANAGE_EXTERNAL_STORAGE")) {
+        if (!storageOk(ctx)) {
             b.append("存储 ");
         }
-        if (!has(ctx, "settings get secure enabled_notification_listeners", MEDIA_LISTENER)) {
+        if (!notifyOk(ctx)) {
             b.append("通知监听 ");
         }
-        if (!has(ctx, "settings get secure enabled_accessibility_services", A11Y_SERVICE)
-                || !TopWatcher.connected) {
+        if (!a11ySettingOn(ctx) || !TopWatcher.connected) {
             b.append("无障碍 ");
         }
         return b.toString().trim();
-    }
-
-    private static boolean allow(Context ctx, String op) {
-        String r = run(ctx, "appops get " + PKG + " " + op);
-        return r != null && r.contains(": allow");
-    }
-
-    private static boolean has(Context ctx, String cmd, String needle) {
-        String r = run(ctx, cmd);
-        return r != null && r.contains(needle);
     }
 
     /** 执行一条 shell 命令；失败重试一次，仍失败返回 null（区别于「没有权限」）。 */

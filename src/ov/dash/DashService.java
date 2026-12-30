@@ -295,6 +295,11 @@ public class DashService extends Service {
                             }
                         });
                     }
+                    /* adb 只在要用的时候才开：上面 checkAndFix 缺权限时已 ensure 过；
+                       这里只有开了「音乐卡片置顶 / 生态互联置顶」才需要（要 am force-stop） */
+                    if (!AdbShell.reachable() && (cfg.mediaCenterReset || cfg.carlinkReset)) {
+                        Adb.ensure(DashService.this, 10000);
+                    }
                     if (!AdbShell.reachable()) {
                         bootPerm = "fail:adb";
                         return;                     // 没 adb：媒体重置也无法做
