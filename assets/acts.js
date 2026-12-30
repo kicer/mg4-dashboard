@@ -63,11 +63,15 @@ var ACT = (function () {
       act: 'com.zone.intent.tab.light',
       a: 'com.zone.hmi.settings/.ui.MainFragmentActivity',
       nav: [],
-      opt: ['关闭', '自动'],
-      cmd: ['关闭车灯', '打开自动大灯'],
-      tgt: ['@c_tab_indicator_item_text#0', '@c_tab_indicator_item_text#1'],
-      /* 二段：关闭=0 自动=1；示宽(2)/近光(3) 都显示为自动（val 里 1 对自动，2/3 映射成自动档） */
-      val: [0, 1],
+      opt: ['关闭', '示廓', '自动'],
+      cmd: ['关闭车灯', '打开示廓灯', '打开自动大灯'],
+      /* 车机设置页灯光那一排 4 个位置：text#0=关闭、image#0=示宽(示廓)、image#1=近光、
+         text#1=自动（示宽/近光是纯图标没有文字，只能按 image 索引）。
+         这里只用三段，示廓取 image#0 那个位置。 */
+      tgt: ['@c_tab_indicator_item_text#0', '@c_tab_indicator_item_image#0',
+            '@c_tab_indicator_item_text#1'],
+      /* 三段：关闭=0 示廓=2 自动=1（近光(3) 归到自动档显示） */
+      val: [0, 2, 1],
       label: '车灯'
     },
     /* 后雾灯：和单踏板一样只走无障碍——灯光页的「后雾灯」整行可点，点一下反转 */

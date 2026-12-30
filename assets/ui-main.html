@@ -724,13 +724,12 @@ function roundRect(x, y, w, h, r) {
   ctx.closePath();
 }
 
-/* 车灯二段高亮：关闭=0；其余（自动1/示宽2/近光3）都显示为自动 */
-function lightIdx() {
-  return Number(curLight) === 0 ? 0 : 1;
-}
-
+/* 车灯三段：关闭(0) / 示廓(2) / 自动(1) → 按钮下标 0/1/2；近光(3) 也归到自动档 */
 function lightIdxByVal(val) {
-  return Number(val) === 0 ? 0 : 1;
+  var v = Number(val);
+  if (v === 0) return 0;
+  if (v === 2) return 1;
+  return 2;
 }
 
 /* 逐位比较两个布尔数组（空调风向四键用） */
@@ -867,14 +866,14 @@ function drawCardTab(bx, by, bw, bh) {
 
 /* 设置 tab 的 4 个区块，各自独立函数；drawCardSet 按 3 个显示开关决定画不画车灯/雨刮/车窗 */
 function drawSetLight(x, y, w) {
-  /* 车灯模式：标题 + 关闭/自动 二段切换（同一行） */
+  /* 车灯模式：标题 + 关闭/示廓/自动 三段切换（同一行） */
   var rowH = 38;
   ctx.font = '600 14px -apple-system, "Noto Sans CJK SC", sans-serif';
   ctx.fillStyle = TITLE_COLOR;
   ctx.textAlign = 'left';
   ctx.fillText('车灯模式', x, y + rowH / 2 + 5);
 
-  var swW = 96, swH = 38, swX = x + w - swW, swY = y;
+  var swW = 150, swH = 38, swX = x + w - swW, swY = y;
   roundRect(swX, swY, swW, swH, 10);
   ctx.fillStyle = BTN_BG;
   ctx.fill();
@@ -882,23 +881,20 @@ function drawSetLight(x, y, w) {
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  var isOff = Number(curLight) === 0;
-  var actX = isOff ? swX + 2 : swX + swW / 2 + 2;
-  roundRect(actX, swY + 2, swW / 2 - 4, swH - 4, 8);
+  var segW = swW / 3;
+  var curIdx = lightIdxByVal(curLight);
+  roundRect(swX + curIdx * segW + 2, swY + 2, segW - 4, swH - 4, 8);
   ctx.fillStyle = ACCENT;
   ctx.fill();
 
+  var labels = ['关闭', '示廓', '自动'];
   ctx.font = '600 14px -apple-system, "Noto Sans CJK SC", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillStyle = isOff ? '#ffffff' : '#64748b';
-  ctx.fillText('关闭', swX + swW / 4, swY + swH / 2 + 5);
-  ctx.fillStyle = isOff ? '#64748b' : '#ffffff';
-  ctx.fillText('自动', swX + swW * 3 / 4, swY + swH / 2 + 5);
-
-  var idxOff = lightIdxByVal(0);
-  var idxAuto = lightIdxByVal(1);
-  if (idxOff >= 0) cardHit.push({ x: swX, y: swY, w: swW / 2, h: swH, key: 'light', idx: idxOff });
-  if (idxAuto >= 0) cardHit.push({ x: swX + swW / 2, y: swY, w: swW / 2, h: swH, key: 'light', idx: idxAuto });
+  for (var i = 0; i < 3; i++) {
+    ctx.fillStyle = i === curIdx ? '#ffffff' : '#64748b';
+    ctx.fillText(labels[i], swX + segW * (i + 0.5), swY + swH / 2 + 5);
+    cardHit.push({ x: swX + segW * i, y: swY, w: segW, h: swH, key: 'light', idx: i });
+  }
   ctx.textAlign = 'left';
   return y + rowH + 14;
 }
@@ -1518,7 +1514,7 @@ window.onData = function (d) {
   if (d.IPK_TRIPMETER_TRIP1 != null) trip1 = d.IPK_TRIPMETER_TRIP1;
   /* 快捷卡片的状态：点击后本地先变，onData 带旧值回来时靠 holdOk 拦掉 */
   if (d.MASTER_LIGHT_MODE != null) {
-    /* 卡片只有关闭/自动两档，示宽(2)/近光(3) 都显示成自动，所以按显示档比，不比原始值 */
+    /* 三段（关闭/示廓/自动），近光(3) 归自动档；按显示档比，不比原始值 */
     if (holdOk('light', lightIdxByVal(d.MASTER_LIGHT_MODE) === lightIdxByVal(curLight))) {
       curLight = d.MASTER_LIGHT_MODE;
     }
@@ -1759,7 +1755,7 @@ function wallpaperStep(dir) {
       /* 开关行 + 雨刮/车灯分段：先改本地状态（点击立即反显，1 秒内 onData 会用真值覆盖），
          再把目标状态传给 fire（acts.js 无状态，避免时序耦合）。
          light 要反查 val 表：按钮顺序和 MASTER_LIGHT_MODE 的值不是一回事
-         （关闭=0 自动=1 示宽=2 近光=3）。 */
+         （关闭=0 示廓=2 自动=1 近光=3）。 */
       var oq = SW[hit.key] || null;
       var val = null;
       if (oq && oq.scene == null) val = swFlip(hit.key);
