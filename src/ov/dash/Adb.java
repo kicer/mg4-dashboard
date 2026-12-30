@@ -17,6 +17,10 @@ final class Adb {
 
     /** 确保 adb 可达：不可达时按机型尝试开启，最多等 timeoutMs（从调用时刻算起）。 */
     static boolean ensure(Context ctx, int timeoutMs) {
+        Config c = DashService.config();
+        if (c != null && !c.adbEnable) {
+            return false;                 /* 「关于 → ADB服务」关着：不碰 adb */
+        }
         if (AdbShell.reachable()) {
             return true;
         }

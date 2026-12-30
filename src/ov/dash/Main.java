@@ -727,15 +727,18 @@ public class Main extends Activity {
             }, "ovdash-fixperms").start();
         }
 
-        /** 开 / 关 adbd 的 TCP 监听，结果异步回调到 onAdb()。 */
+        /** 关于页「ADB服务」开关：开 → Adb.ensure（按车型弄起来）；关 → 不主动断 adb。 */
         @JavascriptInterface
         public void setAdb(final boolean on) {
             new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    boolean ok = AdbShell.setTcp(on);
-                    jsCall2("onAdb", ok ? (on ? "ADB 已开启" : "ADB 已关闭")
-                            : "操作失败，请检查权限", !ok);
+                    if (!on) {
+                        jsCall2("onAdb", "ADB 已关闭", false);
+                        return;
+                    }
+                    boolean ok = Adb.ensure(Main.this, 10000);
+                    jsCall2("onAdb", ok ? "ADB 已连通" : "ADB 不可用", !ok);
                 }
             }, "ovdash-adbtoggle").start();
         }

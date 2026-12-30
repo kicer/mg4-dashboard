@@ -880,6 +880,11 @@
           <div class="v ver-v"><span id="ab-apps">检测中…</span>
             <button class="mini" id="btn-refresh-launcher">重建菜单缓存</button></div>
         </div>
+        <div class="row">
+          <div class="k">ADB服务</div>
+          <div class="v ver-v"><span id="ab-adb-sw"></span>
+            <span class="url" id="ab-adb">—</span></div>
+        </div>
       </div>
 
       <div class="box">
@@ -1637,7 +1642,44 @@ function renderAbout() {
   document.getElementById('ab-hw').textContent = info.hardwareId || '—';
   document.getElementById('ab-hwdate').textContent = info.deviceDate || '—';
   renderPerm();
+  renderAdb();
 }
+
+/* ADB服务：开关 = cfg.adbEnable（默认开）；用户点开的这一刻才 ensure（dash.setAdb），
+   关掉只是不用 adb，不主动把已有的 adb 断掉。右边显示当前通不通。 */
+function renderAdb() {
+  var box = document.getElementById('ab-adb-sw');
+  if (box) {
+    box.innerHTML = '';
+    box.appendChild(mkSwitch(cfg.adbEnable !== false, function (v) {
+      cfg.adbEnable = v;
+      markDirty();
+      if (v) {
+        toast('正在开启 ADB…');
+        dash.setAdb(true);
+      }
+      renderAdb();
+      setTimeout(renderAdb, 1500);
+    }));
+  }
+  var t = document.getElementById('ab-adb');
+  if (!t) return;
+  if (cfg.adbEnable === false) {
+    t.className = 'url';
+    t.textContent = '已关闭';
+    return;
+  }
+  var on = false;
+  try { on = dash.adbOn(); } catch (e) {}
+  /* 必须保留 url 类：.ver-v .url 才有 margin-left:16px，不然字会贴在开关上 */
+  t.className = 'url ' + (on ? 'ok' : 'warn');
+  t.textContent = on ? '已连通 127.0.0.1:5555' : '未开启';
+}
+
+window.onAdb = function (text, bad) {
+  toast(text, bad);
+  renderAdb();
+};
 
 /* 应用权限：appops / 通知监听 / 无障碍 的总体状态 */
 function renderPerm() {
