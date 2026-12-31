@@ -26,6 +26,7 @@ ov.dash 内置 HTTP 服务，默认监听 `0.0.0.0:8090`（端口可在设置页
 | GET/POST | `/files/{op}` | 本地文件浏览/上传/下载/删除/建目录 |
 | POST | `/run` | 统一控制命令入口 |
 | POST | `/install` | 上传 APK 并交给内置 adb 安装 |
+| POST | `/reload` | 广播 `ov.dash.reload`：重读 config.json + 重建页面（外部工具改完文件后调它生效） |
 
 ## 各接口说明
 

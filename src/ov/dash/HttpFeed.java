@@ -180,6 +180,18 @@ final class HttpFeed {
             return;
         }
 
+        if ("/reload".equals(path)) {
+            /* 外部工具（许愿树）改完文件后叫我们重读配置 + 重建页面：
+               ACTION_RELOAD → DashService.reloadAll()，里面会 Config.load(cfgFile) */
+            if (!"POST".equals(method)) {
+                send(s, 405, "text/plain; charset=utf-8", "请用 POST");
+                return;
+            }
+            ctx.sendBroadcast(new Intent(DashService.ACTION_RELOAD).setPackage(ctx.getPackageName()));
+            send(s, 200, "application/json; charset=utf-8", "{\"ok\":true,\"action\":\"reload\"}");
+            return;
+        }
+
         /* 文件浏览：服务就在车机上，直接读本地文件系统，不用 adb */
         if (path.startsWith("/files/")) {
             handleFiles(s, path.substring(7), query, method, in, hdr);
