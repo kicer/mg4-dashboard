@@ -1,10 +1,9 @@
 # ov.dash 速查（给 AI / 新接手的人）
 
 MG4 车机上的「悬浮仪表盘」：一个 Android app，在车机中控（display 0）和仪表（display 1）
-上各挂一个全屏 WebView，页面全在 `assets/` 里。**改页面 = 改 HTML/JS**，改能力才动 Java。
+上各挂一个全屏 WebView，页面全在 `assets/` 里。**改页面 = 改 HTML/JS**，不动 Java。
 
-> 目录：`assets/` 页面与前端库 · `src/ov/dash/` Java · `docs/` 开发文档（**很多是过程笔记，
-> 别当用户文档引用**，用户问题以本文件和 assets 代码为准）。
+> 目录：`assets/` 页面与前端库 · `src/ov/dash/` Java 代码，用户问题以本文件和 assets 代码为准。
 
 ## 1. assets/ 里有什么
 
@@ -16,7 +15,7 @@ MG4 车机上的「悬浮仪表盘」：一个 Android app，在车机中控（d
 | `pet.js` | 桌面宠物（2D 线条脸 + 可选 Live2D）`window.Pet` | ui-main |
 | `voice.js` | 语音/播报封装 `window.VOICE`（carcmd 8091） | 页面 |
 | `index.html` | 手机控制台页面（浏览器开 `http://<车机IP>:8090/`），不是车机页面 | 手机 |
-| `ui-settings.html` | **设置页**（是 APK 里的 assets，跑在 `Main` 里的 WebView）。改它必须重装 APK，热更无效 | 设置页 |
+| `ui-settings.html` | **设置页**（是 APK 里的 assets，跑在 `Main` 里的 WebView）。不可修改（改它必须重装 APK）；**操作/文案见 `docs/设置页.md`** | 设置页 |
 | `keys.txt` | `/json` 的字段分组表，格式 `KEY|组名`（一行一个，496 行） | 控制台/设置页 |
 | `qrcode.js` | 本地二维码生成（不联网） | 设置页/控制台 |
 | `dididi.ogg` | R 档车外提示音 | 页面 |
@@ -24,7 +23,19 @@ MG4 车机上的「悬浮仪表盘」：一个 Android app，在车机中控（d
 
 **页面加载位置**：`Android/media/ov.dash/`（运行时生效目录）。APK 升级时按 `versionName` 与
 `.asset-ver` 比对，**不一致就用 APK 里的 assets 整体重刷**（所以手改会在升级时被覆盖）。
-`Download/ov.dash/` 是备份/用户改稿区（设置页有「导入/备份」按钮）。
+`Download/ov.dash/` 是用户改稿区。
+
+## 1.5 三份「页面/主题」别搞混
+
+| 名字 | 在哪 | 是什么 |
+|---|---|---|
+| **系统默认** | `Android/media/ov.dash/`（= APK assets 同步下来的那份） | 跟 APK 版本走的官方页面，**改页面的骨架从这里来**（快照 = `ovdash-src/assets/` 同名文件） |
+| **我的修改** | `Download/ov.dash/`（`ui-main.html` / `ui-cluster.html` …） | 用户自己改的稿；APK 升级不会覆盖它 |
+| **主题** | `Download/ov.dash/themes/<id>/`（+ `manifest.json`） | 许愿树生成的；写完把 `config.theme=<id>`、两屏 `screens[].html` 指过去、`POST /reload` 就生效，App「扩展→主题」里能直接看到 |
+
+> **改页面的规矩**：一律以**当前版本的官方 UI**（`ovdash-src/assets/` 里同名文件 = 车机 media 那份）为骨架，
+> 在上面做最小改动，**不要从 0 重写**。要交付就写进本轮 `out/`（见许愿树侧约定）。
+> 页面整体结构/函数定位看 `docs/页面结构.md`。
 
 ## 2. 页面 ↔ Java 的桥
 
@@ -100,7 +111,7 @@ VOICE.start() / VOICE.state()            // 开 SSE 长连接（幂等）/ 1=已
 **文件** `GET/POST /files/{list|get|put|mkdir|del}`，参数 `path`（目录/文件）、`name`（put/mkdir 的文件名），
 `put` 的 body 就是文件内容。可在车机任意可写路径操作（工具/SDK 用它写页面、主题、live2d）。
 
-**注意**：8090 是**单线程串行**的，长连接（SSE）不要走它 —— 语音 SSE 在 carcmd 8091。
+**注意**：8090 是**单线程串行**的，语音长连接（SSE）在 carcmd 8091。
 
 ## 5. carcmd（`127.0.0.1:8091`，独立 app，选装）
 
@@ -136,7 +147,7 @@ VOICE.start() / VOICE.state()            // 开 SSE 长连接（幂等）/ 1=已
 - `ui-main.html` 必须保留 `window.onData` / `window.onEvent`，以及动态注入
   `acts.js / pet.js / voice.js` 的那段 `<script>`（`document.write('<script src="acts.js?v=…">')`）
 - 页面坐标是设计尺寸 + `fitCanvas()` 缩放（主屏 1280×660，副屏 1139×684），别写死视口
-- 改页面：`assets/` 里的文件是「APK 自带默认版」；线上生效的还有 `Android/media/ov.dash/` 那份。
-  `ui-settings.html` 例外 —— 它只从 APK assets 读，改了必须重装 APK
+- 改页面：以当前官方版为骨架（`ovdash-src/assets/` = 车机 `Android/media/ov.dash/` 那份），不要从 0 重写；
+  `assets/` 是 APK 自带默认版，线上生效的是 `Android/media/ov.dash/` 那份
 - 只改需要改的东西；HTML 结构闭合；不要引入外部 CDN（车机可能没网）
 - 版本号在 `AndroidManifest.xml`（`versionName` 变了才会触发页面重新同步）；构建 `./build.sh`
