@@ -224,7 +224,9 @@ final class Updater {
                                 : DashService.config().installInstaller);
                 if (res != null && res.contains("Success")) {
                     out.delete();
-                    say(cb, name + " 安装成功 v" + apk.versionName, false);
+                    String extra = Perms.lastGrantSummary();
+                    say(cb, name + " 安装成功 v" + apk.versionName
+                            + (extra.isEmpty() ? "" : "，" + extra), false);
                 } else {
                     say(cb, "安装失败：" + (res == null ? "无输出" : res.trim()), true);
                 }
@@ -786,6 +788,16 @@ final class Updater {
      */
     static String installFile(Context ctx, File apk, String expectVer,
                               boolean keepIcon, String installer) {
+        return installFile(ctx, apk, expectVer, keepIcon, installer, true);
+    }
+
+    /**
+     * @param grant 装成功后按该包自己申请的权限自动补（所有 APK 安装路径都汇到这里，
+     *              所以写在这一层：更多应用 / carcmd / 广播 / 控制台上传都自动带上）。
+     *              装 ov.dash 自己时进程会被 pm install 杀掉，走不到补权限那段。
+     */
+    static String installFile(Context ctx, File apk, String expectVer,
+                              boolean keepIcon, String installer, boolean grant) {
         try {
             File dst = new File("/sdcard/Download", apk.getName());
             Paths.copyFile(apk, dst);
@@ -830,11 +842,29 @@ final class Updater {
                 out = "";
             }
             Log.e(TAG, "update result: " + out);
+            if (grant && out != null && out.contains("Success")) {
+                grantAfterInstall(ctx, apk);
+            }
             return out;
         } catch (Throwable t) {
             /* 装自己时会走到这里：进程被 pm install 杀掉，socket 断开是预期行为 */
             Log.e(TAG, "update: install 结束: " + t);
             return "异常：" + t;
+        }
+    }
+
+    /** 装完补权限：包名从 APK 自己解析，不靠调用方传（装自己就跳过）。 */
+    private static void grantAfterInstall(Context ctx, File apk) {
+        try {
+            PackageInfo pi = ctx.getPackageManager()
+                    .getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+            String pkg = pi == null ? null : pi.packageName;
+            if (pkg == null || pkg.isEmpty() || pkg.equals(ctx.getPackageName())) {
+                return;
+            }
+            Log.e(TAG, "install grant " + pkg + ": " + Perms.grantFor(ctx, pkg));
+        } catch (Throwable t) {
+            Log.e(TAG, "install grant fail: " + t);
         }
     }
 

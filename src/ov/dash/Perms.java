@@ -411,6 +411,58 @@ final class Perms {
      * @return {"ok":true,"pkg":..,"granted":[..],"already":[..],"unsupported":[..]}
      */
     static synchronized String grantFor(Context ctx, String pkg) {
+        String r = grantFor0(ctx, pkg);
+        lastGrant = r;
+        return r;
+    }
+
+    /** 最近一次 grantFor 的结果 JSON（安装流程共享，供 /grantlog 和提示文案读）。 */
+    private static volatile String lastGrant = "";
+
+    static String lastGrant() {
+        return lastGrant;
+    }
+
+    /** 把最近一次补权限结果压成一句话（给 toast 文案用），没补过返回空串。 */
+    static String lastGrantSummary() {
+        try {
+            if (lastGrant.isEmpty()) {
+                return "";
+            }
+            JSONObject o = new JSONObject(lastGrant);
+            if (!o.optBoolean("ok", false)) {
+                return "权限未补：" + o.optString("reason", "原因不明");
+            }
+            JSONArray add = o.optJSONArray("granted");
+            JSONArray no = o.optJSONArray("unsupported");
+            String a = join(add);
+            String b = join(no);
+            String s = a.isEmpty() ? "无需补权限" : ("已补权限：" + a);
+            if (!b.isEmpty()) {
+                s += "（补不了：" + b + "）";
+            }
+            return s;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** JSONArray 里的字符串用「、」连起来（空数组 → 空串）。 */
+    private static String join(JSONArray a) {
+        if (a == null) {
+            return "";
+        }
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < a.length(); i++) {
+            if (i > 0) {
+                b.append("、");
+            }
+            b.append(a.optString(i, ""));
+        }
+        return b.toString();
+    }
+
+    private static synchronized String grantFor0(Context ctx, String pkg) {
         JSONObject out = new JSONObject();
         JSONArray granted = new JSONArray();
         JSONArray already = new JSONArray();

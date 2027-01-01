@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="ov.dash"
-    android:versionCode="2408"
-    android:versionName="2.4.8">
+    android:versionCode="2409"
+    android:versionName="2.4.9">
 
     <uses-permission android:name="zone.permission.vehicle.DEVICE_GET" />
     <!-- 桌面壁纸列表（content provider 查询），normal 级，声明即可 -->

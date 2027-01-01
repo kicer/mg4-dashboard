@@ -433,18 +433,20 @@ final class HttpFeed {
                     /* 先置 pending：同一包重装时前端不会把上一次的结果当本次的 */
                     grantLog = "{\"ok\":false,\"pending\":true,\"pkg\":\"" + pkgName + "\"}";
                 }
-                String out = Updater.installFile(ctx, af, null, keepIcon, installer);
+                String out = Updater.installFile(ctx, af, null, keepIcon, installer, autoGrant);
                 if (!autoGrant) {
                     return;
                 }
-                /* 装完才补：pm install 输出多行（avc 之类），认 Success 那一行；
-                 * 装的是 ov.dash 自己时进程已被杀，走不到这里 */
+                /* 权限是 installFile 里补的，这里只取结果；装失败就没补 */
                 if (out == null || !out.contains("Success")) {
                     grantLog = "{\"ok\":false,\"pkg\":\"" + pkgName
                             + "\",\"reason\":\"安装未成功，未补权限\"}";
                     return;
                 }
-                grantLog = Perms.grantFor(ctx, pkgName);
+                String g = Perms.lastGrant();
+                grantLog = g.isEmpty()
+                        ? "{\"ok\":false,\"pkg\":\"" + pkgName + "\",\"reason\":\"没有补权限\"}"
+                        : g;
             }
         }, "http-install").start();
         try {
