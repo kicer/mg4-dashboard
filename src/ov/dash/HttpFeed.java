@@ -47,6 +47,9 @@ final class HttpFeed {
 
     static final String CARCMD_BASE = "http://127.0.0.1:8091";
 
+    /** 最近一次安装后自动补权限的结果（/grantlog 读）。static：runCmd 每次新建实例也能看到。 */
+    private static volatile String grantLog = "";
+
     private final File cacheDir;
     private final Context ctx;
 
@@ -325,6 +328,10 @@ final class HttpFeed {
             }
         } else if ("/carcmd".equals(path)) {
             send(s, 200, "application/json; charset=utf-8", carcmdStatusJson(ctx));
+        } else if ("/grantlog".equals(path)) {
+            /* 安装后自动补权限的结果：安装是后台线程，前端轮询这里拿 */
+            send(s, 200, "application/json; charset=utf-8",
+                    grantLog.isEmpty() ? "{\"ok\":false,\"reason\":\"没有记录\"}" : grantLog);
         } else {
             send(s, 404, "text/plain; charset=utf-8", "没有这个接口，可用：/json /health /carcmd /run /install");
         }
@@ -411,11 +418,29 @@ final class HttpFeed {
         /* 收完立刻响应，安装放后台：本服务是单线程串行处理，同步等 pm install
          * 会把页面每秒的 /json 轮询全堵住，浏览器等不及就断连（前端误报"连接断开"）。 */
         /* 先起安装线程再回响应：send 若因客户端断开抛异常，安装也不会丢 */
+        /* 装完自动补权限（控制台「安装后自动补齐权限」勾选框）：默认关，
+         * 只有客户端显式带 grant=1 才做，别的调用方（自动升级等）不受影响 */
+        final boolean autoGrant = "1".equals(param(query, "grant"));
         final File af = f;
         final long fsize = got;
         new Thread(new Runnable() {
             @Override public void run() {
-                Updater.installFile(ctx, af, null, keepIcon, installer);
+                if (autoGrant) {
+                    /* 先置 pending：同一包重装时前端不会把上一次的结果当本次的 */
+                    grantLog = "{\"ok\":false,\"pending\":true,\"pkg\":\"" + pkgName + "\"}";
+                }
+                String out = Updater.installFile(ctx, af, null, keepIcon, installer);
+                if (!autoGrant) {
+                    return;
+                }
+                /* 装完才补：pm install 输出多行（avc 之类），认 Success 那一行；
+                 * 装的是 ov.dash 自己时进程已被杀，走不到这里 */
+                if (out == null || !out.contains("Success")) {
+                    grantLog = "{\"ok\":false,\"pkg\":\"" + pkgName
+                            + "\",\"reason\":\"安装未成功，未补权限\"}";
+                    return;
+                }
+                grantLog = Perms.grantFor(ctx, pkgName);
             }
         }, "http-install").start();
         try {
@@ -1397,6 +1422,11 @@ final class HttpFeed {
         String installer = param(form, "installer");
         if (installer != null && !installer.isEmpty()) {
             return installerCmd(installer);
+        }
+        /* 按 APK 自己申请的清单补权限（装完老包后手动补，固定语义+包名白名单） */
+        String grant = param(form, "grant");
+        if (grant != null && !grant.isEmpty()) {
+            return Perms.grantFor(ctx, grant);
         }
         String open = param(form, "open");
         if (open != null && !open.isEmpty()) {

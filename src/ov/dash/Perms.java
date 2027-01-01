@@ -4,13 +4,18 @@ import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.AppOpsManager;
 import android.app.NotificationManager;
 import android.content.Context;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.PermissionInfo;
 import android.os.Environment;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.accessibility.AccessibilityManager;
 
 import java.util.List;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * 权限自检与修复。
@@ -281,6 +286,137 @@ final class Perms {
             b.append("无障碍 ");
         }
         return b.toString().trim();
+    }
+
+    /* ---------- 给「别的包」补权限 ---------- */
+
+    /**
+     * 按 APK 自己申请的清单逐项补权限（装完第三方包后用，不影响上面 ov.dash 自己的那套）。
+     *
+     * 分三类（都是这台车机上实测的）：
+     * - appops 类（悬浮窗 / 写系统设置 / 使用情况 / 全部存储 / 安装应用）：pm grant 会抛
+     *   SecurityException，只能 appops set ... allow。
+     * - dangerous，以及带 development 标志的（比如 WRITE_SECURE_SETTINGS，这台 ROM 上就是
+     *   signature|privileged|development）：pm grant 有效。
+     * - 纯 signature / privileged（DEVICE_POWER、INSTALL_PACKAGES 之类）：pm grant 也补不了，
+     *   只能如实报给前端，别假装成功。
+     * normal 类（INTERNET、BLUETOOTH…）装完就有，不用管也不列出。
+     *
+     * @return {"ok":true,"pkg":..,"granted":[..],"already":[..],"unsupported":[..]}
+     */
+    static synchronized String grantFor(Context ctx, String pkg) {
+        JSONObject out = new JSONObject();
+        JSONArray granted = new JSONArray();
+        JSONArray already = new JSONArray();
+        JSONArray unsup = new JSONArray();
+        try {
+            out.put("pkg", pkg);
+            if (pkg == null || !pkg.matches("[A-Za-z0-9_.]+")) {
+                out.put("ok", false);
+                out.put("reason", "bad package");
+                return out.toString();
+            }
+            if (!AdbShell.reachable()) {
+                out.put("ok", false);
+                out.put("reason", "adb 不可用");
+                return out.toString();
+            }
+            PackageManager pm = ctx.getPackageManager();
+            PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS);
+            String[] req = pi.requestedPermissions == null
+                    ? new String[0] : pi.requestedPermissions;
+            for (int i = 0; i < req.length; i++) {
+                String p = req[i];
+                String shortName = p.startsWith("android.permission.")
+                        ? p.substring("android.permission.".length()) : p;
+                String cmd = null;
+                String op = appOp(p);
+                if (op != null) {
+                    if (opOk(ctx, pkg, op)) {
+                        already.put(shortName);
+                        continue;
+                    }
+                    cmd = "appops set " + pkg + " " + op + " allow";
+                } else {
+                    int lvl = -1;
+                    boolean dev = false;
+                    try {
+                        PermissionInfo qi = pm.getPermissionInfo(p, 0);
+                        lvl = qi.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE;
+                        dev = (qi.protectionLevel & PermissionInfo.PROTECTION_FLAG_DEVELOPMENT) != 0;
+                    } catch (Throwable ignore) {
+                        // 查不到保护级别就当补不了
+                    }
+                    if (lvl == PermissionInfo.PROTECTION_NORMAL) {
+                        continue;   /* 装完就有 */
+                    }
+                    if (lvl != PermissionInfo.PROTECTION_DANGEROUS && !dev) {
+                        unsup.put(shortName);
+                        continue;
+                    }
+                    if (pm.checkPermission(p, pkg) == PackageManager.PERMISSION_GRANTED) {
+                        already.put(shortName);
+                        continue;
+                    }
+                    cmd = "pm grant " + pkg + " " + p;
+                }
+                String r = run(ctx, cmd);
+                if (badOut(r)) {
+                    Log.e(TAG, "grant " + shortName + " fail: "
+                            + (r == null ? "无输出" : r.trim()));
+                    unsup.put(shortName);
+                } else {
+                    granted.put(shortName);
+                }
+            }
+            out.put("ok", true);
+            out.put("granted", granted);
+            out.put("already", already);
+            out.put("unsupported", unsup);
+            Log.e(TAG, "grantFor " + pkg + " 补[" + granted + "] 原有[" + already
+                    + "] 补不了[" + unsup + "]");
+        } catch (Throwable t) {
+            Log.e(TAG, "grantFor " + pkg + " fail: " + t);
+            try {
+                out.put("ok", false);
+                out.put("reason", String.valueOf(t));
+            } catch (Throwable ignore) {
+                // JSON 都写不进去就没辙了
+            }
+        }
+        return out.toString();
+    }
+
+    /** 已知的 appop 类权限 → AppOps 操作名；其余返回 null。 */
+    private static String appOp(String perm) {
+        if (perm.endsWith(".SYSTEM_ALERT_WINDOW")) return "SYSTEM_ALERT_WINDOW";
+        if (perm.endsWith(".WRITE_SETTINGS")) return "WRITE_SETTINGS";
+        if (perm.endsWith(".PACKAGE_USAGE_STATS")) return "GET_USAGE_STATS";
+        if (perm.endsWith(".MANAGE_EXTERNAL_STORAGE")) return "MANAGE_EXTERNAL_STORAGE";
+        if (perm.endsWith(".REQUEST_INSTALL_PACKAGES")) return "REQUEST_INSTALL_PACKAGES";
+        return null;
+    }
+
+    /** 某个包的 appop 是否已经 allow（按它的 uid 查）。 */
+    private static boolean opOk(Context ctx, String pkg, String op) {
+        try {
+            AppOpsManager a = (AppOpsManager) ctx.getSystemService(Context.APP_OPS_SERVICE);
+            int uid = ctx.getPackageManager().getPackageUid(pkg, 0);
+            return a != null
+                    && a.unsafeCheckOpNoThrow(op, uid, pkg) == AppOpsManager.MODE_ALLOWED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** pm grant / appops set 成功时没有输出，失败会带异常栈或 Error/Failure。 */
+    private static boolean badOut(String r) {
+        if (r == null) {
+            return true;    /* run() 返回 null：命令根本没跑成 */
+        }
+        String s = r.toLowerCase();
+        return s.contains("exception") || s.contains("error") || s.contains("failure")
+                || s.contains("denied") || s.contains("not a changeable");
     }
 
     /** 执行一条 shell 命令；失败重试一次，仍失败返回 null（区别于「没有权限」）。 */

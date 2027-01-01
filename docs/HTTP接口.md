@@ -23,6 +23,7 @@ ov.dash 内置 HTTP 服务，默认监听 `0.0.0.0:8090`（端口可在设置页
 | GET | `/kanzi` | 调试：往 kanziservice 的 kanzi 数据模型灌值 |
 | GET | `/health` | 运行健康状态 |
 | GET | `/carcmd` | CarCmd 车控组件状态 |
+| GET | `/grantlog` | 最近一次安装后自动补权限的结果 |
 | GET/POST | `/files/{op}` | 本地文件浏览/上传/下载/删除/建目录 |
 | POST | `/run` | 统一控制命令入口 |
 | POST | `/install` | 上传 APK 并交给内置 adb 安装 |
@@ -180,6 +181,8 @@ CarCmd 车控组件状态。
 | `value` | 可选数值（如遮阳帘百分比） |
 | `k` / `v` | 回退：AIDL 直写（k=key, v=value） |
 | `t` / `x` / `a` / `nav` | 回退：无障碍动作（同 `/act`） |
+| `installer` | 固定语义：给该包设 appstore渠道（桌面显示图标） |
+| `grant` | 固定语义：按该包自己申请的权限逐项补（结果同 `/grantlog` 的格式） |
 
 返回统一 JSON：
 
@@ -197,6 +200,21 @@ CarCmd 车控组件状态。
 - body：APK 裸二进制，或 multipart
 - 大小上限 512MB
 - query `name`：可选文件名（默认 `upload.apk`，只收 `.apk`）
+- query `icon`：`1`（默认）= 带 `-i` 渠道安装（桌面显示图标）
+- query `grant`：`1` = 装完后按该包自己申请的权限逐项自动补（默认关）
+
+`grant=1` 时，补权限在安装线程里做（`Perms.grantFor`），结果用 `GET /grantlog` 取：
+
+```json
+{"pkg":"com.mg4.settings","ok":true,"granted":["WRITE_SECURE_SETTINGS","ACCESS_FINE_LOCATION"],
+ "already":["READ_PHONE_STATE"],"unsupported":["DEVICE_POWER"]}
+```
+
+- 安装同时在跑时返回 `{"pending":true}`；安装失败返回 `{"ok":false,"reason":"…"}`
+- 规则（车机实测）：appops 类（悬浮窗 / WRITE_SETTINGS / 使用情况 / 全部存储 / 安装应用）
+  走 `appops set`；dangerous 与带 development 标志的走 `pm grant`；
+  纯 signature / privileged（`DEVICE_POWER`、`INSTALL_PACKAGES`）补不了，列在 `unsupported`
+- 手动给已装好的包补：`POST /run` 带 `grant=<包名>`
 
 ## 不再走 HTTP 的（已迁到 dash 桥）
 
