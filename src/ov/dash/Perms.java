@@ -291,6 +291,112 @@ final class Perms {
     /* ---------- 给「别的包」补权限 ---------- */
 
     /**
+     * 只读：列出某个包申请的权限和当前状态（不跑任何命令，不靠 adb）。
+     *
+     * s 取值：granted 已授权 / denied 未授权 / auto 安装即得（normal 类）
+     *         / unsupported 系统签名类，pm grant 也补不了。
+     * 顺序：未授权 → 补不了 → 已授权 → 安装即得，前端不用再排。
+     *
+     * @return {"ok":true,"pkg":..,"label":..,"items":[{"n":..,"s":..,"l":..}]}
+     */
+    static String listFor(Context ctx, String pkg) {
+        JSONObject out = new JSONObject();
+        try {
+            out.put("pkg", pkg);
+            if (pkg == null || !pkg.matches("[A-Za-z0-9_.]+")) {
+                out.put("ok", false);
+                out.put("reason", "bad package");
+                return out.toString();
+            }
+            PackageManager pm = ctx.getPackageManager();
+            PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS);
+            String label = pkg;
+            try {
+                if (pi.applicationInfo != null) {
+                    CharSequence l = pi.applicationInfo.loadLabel(pm);
+                    if (l != null && l.length() > 0) label = l.toString();
+                }
+            } catch (Throwable ignore) {
+                // 取不到中文名就用包名
+            }
+            out.put("label", label);
+            String[] req = pi.requestedPermissions == null
+                    ? new String[0] : pi.requestedPermissions;
+            JSONArray denied = new JSONArray();
+            JSONArray unsup = new JSONArray();
+            JSONArray granted = new JSONArray();
+            JSONArray auto = new JSONArray();
+            for (int i = 0; i < req.length; i++) {
+                String p = req[i];
+                String shortName = p.startsWith("android.permission.")
+                        ? p.substring("android.permission.".length()) : p;
+                String op = appOp(p);
+                int lvl = -1;
+                boolean dev = false;
+                String cn = "";
+                try {
+                    PermissionInfo qi = pm.getPermissionInfo(p, 0);
+                    lvl = qi.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE;
+                    dev = (qi.protectionLevel & PermissionInfo.PROTECTION_FLAG_DEVELOPMENT) != 0;
+                    CharSequence cl = qi.loadLabel(pm);
+                    if (cl != null) {
+                        cn = cl.toString().trim();
+                    }
+                } catch (Throwable ignore) {
+                    // 查不到保护级别当补不了
+                }
+                String st;
+                JSONArray bucket;
+                if (op != null) {
+                    st = opOk(ctx, pkg, op) ? "granted" : "denied";
+                } else if (lvl == PermissionInfo.PROTECTION_NORMAL) {
+                    st = "auto";
+                } else if (lvl == PermissionInfo.PROTECTION_DANGEROUS || dev) {
+                    st = pm.checkPermission(p, pkg) == PackageManager.PERMISSION_GRANTED
+                            ? "granted" : "denied";
+                } else {
+                    st = "unsupported";
+                }
+                if ("denied".equals(st)) {
+                    bucket = denied;
+                } else if ("unsupported".equals(st)) {
+                    bucket = unsup;
+                } else if ("granted".equals(st)) {
+                    bucket = granted;
+                } else {
+                    bucket = auto;
+                }
+                JSONObject o = new JSONObject();
+                o.put("n", shortName);
+                o.put("s", st);
+                if (cn.length() > 0 && !cn.equals(shortName)) {
+                    o.put("l", cn);
+                }
+                bucket.put(o);
+            }
+            JSONArray items = new JSONArray();
+            JSONArray[] order = {denied, unsup, granted, auto};
+            for (int i = 0; i < order.length; i++) {
+                for (int j = 0; j < order[i].length(); j++) {
+                    items.put(order[i].get(j));
+                }
+            }
+            out.put("ok", true);
+            out.put("items", items);
+            Log.e(TAG, "listFor " + pkg + " 共 " + items.length() + " 项");
+        } catch (Throwable t) {
+            Log.e(TAG, "listFor " + pkg + " fail: " + t);
+            try {
+                out.put("ok", false);
+                out.put("reason", String.valueOf(t));
+            } catch (Throwable ignore) {
+                // JSON 都写不进去就没辄了
+            }
+        }
+        return out.toString();
+    }
+
+    /**
      * 按 APK 自己申请的清单逐项补权限（装完第三方包后用，不影响上面 ov.dash 自己的那套）。
      *
      * 分三类（都是这台车机上实测的）：
@@ -387,7 +493,7 @@ final class Perms {
         return out.toString();
     }
 
-    /** 已知的 appop 类权限 → AppOps 操作名；其余返回 null。 */
+    /** 已知的 appop 类权限 → AppOps 操作名（shell 用的短名）；其余返回 null。 */
     private static String appOp(String perm) {
         if (perm.endsWith(".SYSTEM_ALERT_WINDOW")) return "SYSTEM_ALERT_WINDOW";
         if (perm.endsWith(".WRITE_SETTINGS")) return "WRITE_SETTINGS";
@@ -397,13 +503,25 @@ final class Perms {
         return null;
     }
 
+    /** 短名 → AppOpsManager.OPSTR_*：shell 用短名，Java API 只认 "android:xxx"，
+     *  拿短名去查恒返回 false（会把已允许的项误报成未授权）。 */
+    private static String opStr(String op) {
+        if ("SYSTEM_ALERT_WINDOW".equals(op)) return AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW;
+        if ("WRITE_SETTINGS".equals(op)) return AppOpsManager.OPSTR_WRITE_SETTINGS;
+        if ("GET_USAGE_STATS".equals(op)) return AppOpsManager.OPSTR_GET_USAGE_STATS;
+        /* 这两条 system-sdk 里才是public，用字面量（AOSP 的 op 名字就这么写） */
+        if ("MANAGE_EXTERNAL_STORAGE".equals(op)) return "android:manage_external_storage";
+        if ("REQUEST_INSTALL_PACKAGES".equals(op)) return "android:request_install_packages";
+        return op;
+    }
+
     /** 某个包的 appop 是否已经 allow（按它的 uid 查）。 */
     private static boolean opOk(Context ctx, String pkg, String op) {
         try {
             AppOpsManager a = (AppOpsManager) ctx.getSystemService(Context.APP_OPS_SERVICE);
             int uid = ctx.getPackageManager().getPackageUid(pkg, 0);
             return a != null
-                    && a.unsafeCheckOpNoThrow(op, uid, pkg) == AppOpsManager.MODE_ALLOWED;
+                    && a.unsafeCheckOpNoThrow(opStr(op), uid, pkg) == AppOpsManager.MODE_ALLOWED;
         } catch (Throwable t) {
             return false;
         }

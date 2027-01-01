@@ -213,6 +213,10 @@ final class HttpFeed {
             sendAsset(s, "keys.txt", "text/plain; charset=utf-8");
         } else if ("/apps".equals(path)) {
             send(s, 200, "application/json; charset=utf-8", appsJson());
+        } else if ("/appperms".equals(path)) {
+            /* 只读：某个包申请的权限 + 当前状态（控制台「权限」按钮用，不补、不用 adb） */
+            send(s, 200, "application/json; charset=utf-8",
+                    Perms.listFor(ctx, param(query, "pkg")));
         } else if ("/moreapp/url".equals(path)) {
             /* 扩展 tab 的「更多应用」取最新 release 附件地址：
                WebView 是 file://，直连外网会被 CORS/网络策略拦，统一由本机 8090 代取。 */

@@ -24,6 +24,7 @@ ov.dash 内置 HTTP 服务，默认监听 `0.0.0.0:8090`（端口可在设置页
 | GET | `/health` | 运行健康状态 |
 | GET | `/carcmd` | CarCmd 车控组件状态 |
 | GET | `/grantlog` | 最近一次安装后自动补权限的结果 |
+| GET | `/appperms` | 某个包申请的权限及当前状态（只读） |
 | GET/POST | `/files/{op}` | 本地文件浏览/上传/下载/删除/建目录 |
 | POST | `/run` | 统一控制命令入口 |
 | POST | `/install` | 上传 APK 并交给内置 adb 安装 |
@@ -192,6 +193,22 @@ CarCmd 车控组件状态。
 
 - `via`：执行通道（`carcmd` / `act` / `aidl`）
 - carcmd 不在/失败时自动回退 `act` / `aidl`
+
+### GET `/appperms?pkg=<包名>`
+
+只读：列这个包申请的权限和当前状态（不跑命令、不靠 adb），控制台应用管理里的「权限」按钮用。
+
+```json
+{"ok":true,"pkg":"com.mg4.settings","label":"车机设置","items":[
+  {"n":"ACCESS_FINE_LOCATION","s":"granted","l":"位置信息"},
+  {"n":"SYSTEM_ALERT_WINDOW","s":"denied"},
+  {"n":"DEVICE_POWER","s":"unsupported"},
+  {"n":"INTERNET","s":"auto"}]}
+```
+
+- `s`：`granted` 已授权 / `denied` 未授权 / `auto` 安装即得（normal 类）/ `unsupported` 系统签名类，补不了
+- 已按未授权 → 补不了 → 已授权 → 安装即得的顺序返回，前端不再排
+- `l`：系统的中文权限名，取不到就不带这个字段
 
 ### POST `/install`
 

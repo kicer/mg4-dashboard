@@ -165,6 +165,24 @@
   .sheet-b button:active{background:#e9e9ee}
   .sheet-b button.c{color:#1c1c1e;font-weight:600;margin-bottom:0}
   .sheet-b button.danger{color:#ff3b30}
+  /* 权限清单弹层 */
+  .phd{display:flex;align-items:baseline;gap:8px;padding:2px 6px 9px}
+  .phd b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;font:600 15px/1.2 inherit;font-family:inherit;color:#1c1c1e}
+  .phd span{flex:0 0 auto;font:400 12px/1 inherit;font-family:inherit;color:#8e8e93}
+  .plist{max-height:52vh;overflow-y:auto;-webkit-overflow-scrolling:touch;
+    background:#fff;border-radius:12px;margin-bottom:7px}
+  .prow{display:flex;align-items:center;gap:10px;padding:10px 12px;
+    border-bottom:1px solid #f0f0f4}
+  .prow:last-child{border-bottom:0}
+  .prow .pi{flex:1 1 auto;min-width:0}
+  .prow .pn{font-size:13.5px;color:#1c1c1e;word-break:break-all;line-height:1.3}
+  .prow .pl{font-size:11.5px;color:#8e8e93;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;margin-top:2px}
+  .prow .ps{flex:0 0 auto;font-size:12px;white-space:nowrap}
+  .ps.ok{color:#34c759}
+  .ps.no{color:#ff9500}
+  .ps.gray{color:#8e8e93}
 
 
   .bar{display:flex;gap:9px;align-items:center;margin-bottom:10px}
@@ -355,6 +373,15 @@
       </div>
     </div>
   </section>
+
+  <!-- 应用权限清单（应用管理→权限）：只读，点选应用后弹出 -->
+  <div class="sheet" id="psheet">
+    <div class="sheet-b">
+      <div class="phd"><b id="ptitle">权限</b><span id="pcount"></span></div>
+      <div class="plist" id="plist"></div>
+      <button class="c" id="px">关闭</button>
+    </div>
+  </div>
 
 </div>
 
@@ -1213,6 +1240,56 @@ function arender() {
   });
   asel();
 }
+/* 应用权限清单（只读，不补）：状态文案 + 颜色 */
+var PST = {
+  granted: ['已授权', 'ok'],
+  denied: ['未授权', 'no'],
+  auto: ['安装即得', 'gray'],
+  unsupported: ['系统签名，补不了', 'gray']
+};
+
+function showPerms(pkg) {
+  var sheet = document.getElementById('psheet');
+  var title = document.getElementById('ptitle');
+  var count = document.getElementById('pcount');
+  var list  = document.getElementById('plist');
+  title.textContent = pkg;
+  count.textContent = '';
+  list.innerHTML = '<div class="empty">加载中…</div>';
+  sheet.classList.add('on');
+  fetch('/appperms?pkg=' + encodeURIComponent(pkg), { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d || !d.ok) {
+        list.innerHTML = '<div class="empty">读不到：'
+          + esc((d && d.reason) || '未知错误') + '</div>';
+        return;
+      }
+      var items = d.items || [];
+      title.textContent = d.label || pkg;
+      count.textContent = items.length + ' 项';
+      var html = '';
+      items.forEach(function (it) {
+        var st = PST[it.s] || ['?', 'gray'];
+        html += '<div class="prow"><div class="pi">'
+              + '<div class="pn">' + esc(it.n) + '</div>'
+              + (it.l ? '<div class="pl">' + esc(it.l) + '</div>' : '')
+              + '</div><div class="ps ' + st[1] + '">' + st[0] + '</div></div>';
+      });
+      list.innerHTML = html || '<div class="empty">这个包没申请权限</div>';
+    })
+    .catch(function () { list.innerHTML = '<div class="empty">请求失败</div>'; });
+}
+
+document.getElementById('px').addEventListener('click', function () {
+  document.getElementById('psheet').classList.remove('on');
+});
+document.getElementById('psheet').addEventListener('click', function (e) {
+  if (e.target === this) {          /* 点遮罩关闭 */
+    this.classList.remove('on');
+  }
+});
+
 function asel() {
   var bar = document.getElementById('app-sel');
   /* 只在「应用管理」子 tab 显示；切到别的 tab 就收起，但不清 appSel，回来还在 */
@@ -1234,6 +1311,11 @@ function asel() {
     arender();
   };
   bar.appendChild(open);
+  var perm = document.createElement('button');
+  perm.className = 'fdl';
+  perm.textContent = '权限';
+  perm.onclick = function () { showPerms(a.pkg); };
+  bar.appendChild(perm);
   /* 「显示到桌面」只对 com.zone.hmi.pilotview 且尚未设置 installer 时有效 */
   if (a.pkg === 'com.zone.hmi.pilotview' && a.installer !== 'com.zone.hmi.appstore') {
     var show = document.createElement('button');
