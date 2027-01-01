@@ -183,6 +183,11 @@
   .ps.ok{color:#34c759}
   .ps.no{color:#ff9500}
   .ps.gray{color:#8e8e93}
+  .pstat{padding:0 8px 8px;font-size:12px;line-height:1.4;color:#8e8e93}
+  .pstat:empty{display:none}
+  .pstat.ok{color:#34c759}
+  .pstat.no{color:#ff9500}
+  #pfix:disabled{color:#8e8e93}
 
 
   .bar{display:flex;gap:9px;align-items:center;margin-bottom:10px}
@@ -247,7 +252,7 @@
   <nav class="tabs" id="tabs">
     <button class="tab on" data-p="install">应用管理</button>
     <button class="tab" data-p="pet">桌面宠物</button>
-    <button class="tab" data-p="files">文件浏览</button>
+    <button class="tab" data-p="files">文件管理</button>
     <button class="tab" data-p="data">实时数据</button>
   </nav>
 
@@ -378,7 +383,9 @@
   <div class="sheet" id="psheet">
     <div class="sheet-b">
       <div class="phd"><b id="ptitle">权限</b><span id="pcount"></span></div>
+      <div class="pstat" id="pstat"></div>
       <div class="plist" id="plist"></div>
+      <button id="pfix" hidden>一键补齐</button>
       <button class="c" id="px">关闭</button>
     </div>
   </div>
@@ -585,7 +592,7 @@ function load() {
 document.getElementById('q').addEventListener('input', renderList);
 
 /* ============================================================
-   文件浏览
+   文件管理
    服务就跑在车机上，直接用本地路径，不经 adb
    ============================================================ */
 var F_HOME = '/sdcard/Download';
@@ -1240,46 +1247,100 @@ function arender() {
   });
   asel();
 }
-/* 应用权限清单（只读，不补）：状态文案 + 颜色 */
+/* 应用权限清单：状态文案 + 颜色 */
 var PST = {
   granted: ['已授权', 'ok'],
   denied: ['未授权', 'no'],
   auto: ['安装即得', 'gray'],
   unsupported: ['系统签名，补不了', 'gray']
 };
+var permPkg = '';
+
+function setPstat(text, kind) {
+  var el = document.getElementById('pstat');
+  el.className = 'pstat' + (kind ? ' ' + kind : '');
+  el.textContent = text;
+}
 
 function showPerms(pkg) {
-  var sheet = document.getElementById('psheet');
-  var title = document.getElementById('ptitle');
-  var count = document.getElementById('pcount');
-  var list  = document.getElementById('plist');
-  title.textContent = pkg;
-  count.textContent = '';
-  list.innerHTML = '<div class="empty">加载中…</div>';
-  sheet.classList.add('on');
+  permPkg = pkg;
+  document.getElementById('ptitle').textContent = pkg;
+  document.getElementById('pcount').textContent = '';
+  document.getElementById('plist').innerHTML = '<div class="empty">加载中…</div>';
+  document.getElementById('pfix').hidden = true;
+  setPstat('');
+  document.getElementById('psheet').classList.add('on');
+  loadPerms();
+}
+
+/* 拉一次清单（补完权限后重拉，状态就会变绿） */
+function loadPerms() {
+  var pkg  = permPkg;
+  var list = document.getElementById('plist');
+  var fix  = document.getElementById('pfix');
   fetch('/appperms?pkg=' + encodeURIComponent(pkg), { cache: 'no-store' })
     .then(function (r) { return r.json(); })
     .then(function (d) {
+      if (permPkg !== pkg) return;        /* 期间又点了别的包 */
       if (!d || !d.ok) {
+        fix.hidden = true;
         list.innerHTML = '<div class="empty">读不到：'
           + esc((d && d.reason) || '未知错误') + '</div>';
         return;
       }
       var items = d.items || [];
-      title.textContent = d.label || pkg;
-      count.textContent = items.length + ' 项';
+      document.getElementById('ptitle').textContent = d.label || pkg;
+      document.getElementById('pcount').textContent = items.length + ' 项';
+      var deny = 0;
       var html = '';
       items.forEach(function (it) {
         var st = PST[it.s] || ['?', 'gray'];
+        if (it.s === 'denied') deny++;
         html += '<div class="prow"><div class="pi">'
               + '<div class="pn">' + esc(it.n) + '</div>'
               + (it.l ? '<div class="pl">' + esc(it.l) + '</div>' : '')
               + '</div><div class="ps ' + st[1] + '">' + st[0] + '</div></div>';
       });
       list.innerHTML = html || '<div class="empty">这个包没申请权限</div>';
+      /* 未授权的就是能补的（appops 类或 dangerous）；补不了的在 unsupported 里，不算在待补数 */
+      fix.hidden = deny === 0;
+      fix.disabled = false;
+      fix.textContent = '一键补齐（' + deny + ' 项）';
     })
     .catch(function () { list.innerHTML = '<div class="empty">请求失败</div>'; });
 }
+
+/* 一键补齐：走 /run 的固定语义 grant=<包名>，结果回来后重拉清单 */
+document.getElementById('pfix').addEventListener('click', function () {
+  var btn = this;
+  if (!permPkg) return;
+  btn.disabled = true;
+  btn.textContent = '正在补齐…';
+  setPstat('');
+  fetch('/run', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'grant=' + encodeURIComponent(permPkg)
+  })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d || d.ok === false) {
+        setPstat('补不了：' + ((d && d.reason) || '原因不明'), 'no');
+        btn.hidden = true;
+        return;
+      }
+      var add = (d.granted || []).join('、');
+      var no  = (d.unsupported || []).join('、');
+      var msg = add ? '已补：' + add : '没有补成新的权限';
+      if (no) msg += '（补不了：' + no + '）';
+      setPstat(msg, add ? 'ok' : 'no');
+      loadPerms();
+    })
+    .catch(function () {
+      setPstat('请求失败', 'no');
+      btn.disabled = false;
+    });
+});
 
 document.getElementById('px').addEventListener('click', function () {
   document.getElementById('psheet').classList.remove('on');
